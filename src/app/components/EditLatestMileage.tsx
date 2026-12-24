@@ -79,7 +79,7 @@ export default function EditLatestMileage({
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : RU.history.edit.errorFailedToSave;
       // Map known errors to RU strings
-      if (errorMessage.includes('Пробег должен быть больше предыдущей записи') || 
+      if (errorMessage.includes('Пробег не может быть меньше предыдущей записи') ||
           errorMessage.includes('must be greater than previous')) {
         setError(RU.history.edit.errorMileageMustBeGreater);
       } else if (errorMessage.includes('Нет записей для редактирования')) {

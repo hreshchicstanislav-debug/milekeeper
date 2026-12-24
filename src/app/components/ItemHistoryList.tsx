@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo } from 'react';
+import { changeReplacement } from '@/lib/actions/serviceActions';
+import { toDateTimeLocalValue } from '@/lib/time/datetimeLocal';
+import { useState, useMemo } from 'react';
 import { useCopy } from '@/lib/i18n/client';
 import { LocalDateTime } from '@/app/components/LocalDateTime';
 import type { ServiceEvent } from '@/lib/db/types';
@@ -13,7 +15,13 @@ import { buildItemHistory, type ReplacementInterval } from '@/lib/service/replac
  * @param events Newest first, loaded with `limit=ITEM_HISTORY_FETCH_LIMIT` — the extra
  *               record is not shown and only supplies the predecessor of the oldest row.
  */
-export default function ItemHistoryList({ events }: { events: ServiceEvent[] }) {
+export default function ItemHistoryList({
+  events,
+  onChange,
+}: {
+  events: ServiceEvent[];
+  onChange?: () => void;
+}) {
   const { RU, formatNumber } = useCopy();
   const { rows, hasMore } = useMemo(() => buildItemHistory(events), [events]);
 
@@ -41,8 +49,11 @@ export default function ItemHistoryList({ events }: { events: ServiceEvent[] }) 
                 <LocalDateTime iso={event.occurred_at} />
               </span>
               <span className="item-history-mileage">
+                {(event.mileage_source === 'estimated' || event.mileage_source === 'interpolated') && '≈ '}
                 {formatNumber(event.mileage_km)} {RU.common.km}
               </span>
+              {event.note && <small>{event.note}</small>}
+              {onChange && <ReplacementEditor event={event} changed={onChange} />}
               {text && (
                 <span
                   className={`item-history-interval${interval.kind === 'interval' ? '' : ' item-history-interval-muted'}`}
@@ -55,11 +66,73 @@ export default function ItemHistoryList({ events }: { events: ServiceEvent[] }) 
           );
         })}
       </ul>
-      {hasMore && (
-        <div className="item-history-hint">
-          {RU.items.showAllHistoryHint}
-        </div>
-      )}
+      {hasMore && <div className="item-history-hint">{RU.items.showAllHistoryHint}</div>}
     </>
+  );
+}
+
+function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: () => void }) {
+  const { t } = useCopy();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const initial = toDateTimeLocalValue(new Date(event.occurred_at));
+  async function save(form: FormData | null) {
+    if (busy || (!form && !confirm(t('Удалить эту замену?')))) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const date = String(form?.get('at')),
+        km = Number(form?.get('km'));
+      const untouched = date === initial;
+      await changeReplacement(
+        event.id,
+        event.service_item_id,
+        form
+          ? {
+              occurredAt: untouched ? event.occurred_at : new Date(date).toISOString(),
+              mileageKm: km,
+              note: String(form.get('note')),
+              mileageSource:
+                untouched && km === event.mileage_km ? (event.mileage_source ?? 'manual') : 'manual',
+            }
+          : null,
+      );
+      changed();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="mk-editor" key={event.occurred_at + event.mileage_km + event.note}>
+      <summary>{t('Изменить')}</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(new FormData(e.currentTarget));
+        }}
+      >
+        <label>
+          {t('Дата')}
+          <input name="at" required type="datetime-local" defaultValue={initial} />
+        </label>
+        <label>
+          {t('Пробег, км')}
+          <input name="km" type="number" min="0" required defaultValue={event.mileage_km} />
+        </label>
+        <label>
+          {t('Примечание')}
+          <input name="note" defaultValue={event.note ?? ''} />
+        </label>
+        <button className="btn-primary" disabled={busy}>
+          {t('Сохранить')}
+        </button>
+        <button className="btn-secondary" type="button" disabled={busy} onClick={() => save(null)}>
+          {t('Удалить')}
+        </button>
+        {error && <p role="alert">{t('Проверьте данные и повторите попытку')}</p>}
+      </form>
+    </details>
   );
 }

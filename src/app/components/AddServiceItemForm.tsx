@@ -1,5 +1,6 @@
 'use client';
 
+import {useReplacement} from './useReplacement';
 import { useCopy } from '@/lib/i18n/client';
 
 import ModalSheet from './ModalSheet';
@@ -9,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { createServiceItem, updateServiceItem, deleteServiceItem } from '@/lib/actions/serviceActions';
 import { parseMileageInput, trimWhitespace } from '@/lib/utils/numberFormat';
 import type { ServiceItem } from '@/lib/db/types';
-import WheelPicker from './WheelPicker';
+
 
 // Hook for swipe-to-close gesture
 function useSwipeToClose<T extends HTMLElement>(
@@ -322,32 +323,22 @@ export default function AddServiceItemForm({
   const { formatMileageInput, RU, t, errorMessageText } = useCopy();
   const [isOpen, setIsOpen] = useState(mode === 'edit');
   const [title, setTitle] = useState(initialItem?.title || '');
-  const [measurementMode, setMeasurementMode] = useState<'km' | 'calendar'>(
-    initialItem?.measurement_mode || 'km'
-  );
-  const [intervalKm, setIntervalKm] = useState(initialItem?.interval_km ? formatMileageInput(String(initialItem.interval_km)) : '');
-  const [intervalDays, setIntervalDays] = useState(initialItem?.interval_days ? String(initialItem.interval_days) : '');
-  // Y/M/D picker state for calendar mode
+  const [measurementMode, setMeasurementMode] = useState<'km' | 'calendar' | 'both'>('km');
+  const [intervalKm, setIntervalKm] = useState('');
   const [intervalYears, setIntervalYears] = useState(0);
   const [intervalMonths, setIntervalMonths] = useState(0);
   const [intervalDaysParts, setIntervalDaysParts] = useState(0);
+  const [warnKm,setWarnKm] = useState('');
+  const [first,setFirst] = useState(false);
+  const replacement = useReplacement(isOpen && first);
+  const request = useRef<string|null>(null);
+  const resetCycle = () => {
+    setFirst(false); setWarnKm(''); setIntervalYears(0); setIntervalMonths(0); setIntervalDaysParts(0);
+    request.current=null;
+  };
   const [notifyBeforeDays, setNotifyBeforeDays] = useState(initialItem?.notify_before_days ? String(initialItem.notify_before_days) : (mode === 'create' ? '30' : ''));
   
-  // Helper: convert Y/M/D parts to interval_days
-  const ymdToDays = (years: number, months: number, days: number): number => {
-    return years * 365 + months * 30 + days;
-  };
-  
-  // Handle measurement mode change: clear the hidden interval field
-  const handleMeasurementModeChange = (newMode: 'km' | 'calendar') => {
-    setMeasurementMode(newMode);
-    // Clear the hidden interval field when switching modes
-    if (newMode === 'km') {
-      setIntervalDays(''); // Clear days when switching to km mode
-    } else {
-      setIntervalKm(''); // Clear km when switching to calendar mode
-    }
-  };
+  const handleMeasurementModeChange = setMeasurementMode;
   const [note, setNote] = useState(initialItem?.note || '');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -371,35 +362,16 @@ export default function AddServiceItemForm({
   useEffect(() => {
     if (initialItem && mode === 'edit') {
       setTitle(initialItem.title || '');
-      const itemMode = initialItem.measurement_mode || 'km';
-      setMeasurementMode(itemMode);
-      // Set intervals based on mode
-      if (itemMode === 'km') {
-        setIntervalKm(initialItem.interval_km ? formatMileageInput(String(initialItem.interval_km)) : '');
-        setIntervalDays(''); // Clear days for km mode
-      } else {
-        // Calendar mode: decompose interval_days into Y/M/D parts
-        if (initialItem.interval_days !== null) {
-          const totalDays = initialItem.interval_days;
-          const years = Math.floor(totalDays / 365);
-          const remainingAfterYears = totalDays % 365;
-          const months = Math.floor(remainingAfterYears / 30);
-          const days = remainingAfterYears % 30;
-          setIntervalYears(years);
-          setIntervalMonths(months);
-          setIntervalDaysParts(days);
-        } else {
-          setIntervalYears(0);
-          setIntervalMonths(0);
-          setIntervalDaysParts(0);
-        }
-        setIntervalDays(''); // Keep for backward compatibility but not used in UI
-        setIntervalKm(''); // Clear km for calendar mode
-      }
+      setMeasurementMode(initialItem.interval_km && (initialItem.interval_days || initialItem.interval_months) ? 'both' : initialItem.measurement_mode);
+      setIntervalKm(initialItem.interval_km ? formatMileageInput(String(initialItem.interval_km)) : '');
+      setIntervalYears(Math.floor((initialItem.interval_months ?? 0)/12));
+      setIntervalMonths((initialItem.interval_months ?? 0)%12);
+      setIntervalDaysParts(initialItem.interval_extra_days ?? initialItem.interval_days ?? 0);
+      setWarnKm(String(initialItem.notify_before_km ?? ''));
       setNotifyBeforeDays(initialItem.notify_before_days ? String(initialItem.notify_before_days) : '');
       setNote(initialItem.note || '');
     }
-  }, [initialItem?.id, initialItem?.title, initialItem?.measurement_mode, initialItem?.interval_km, initialItem?.interval_days, initialItem?.notify_before_days, initialItem?.note, mode]);
+  }, [initialItem?.id, initialItem?.title, initialItem?.measurement_mode, initialItem?.interval_km, initialItem?.interval_days, initialItem?.interval_months, initialItem?.interval_extra_days, initialItem?.notify_before_km, initialItem?.notify_before_days, initialItem?.note, mode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -416,45 +388,16 @@ export default function AddServiceItemForm({
     // Валидация: интервал обязателен в зависимости от режима
     const kmValue = intervalKm.trim() ? parseMileageInput(intervalKm) : null;
     
-    // For calendar mode: calculate totalDays from Y/M/D parts
-    let daysValue: number | null = null;
-    if (measurementMode === 'calendar') {
-      const totalDays = ymdToDays(intervalYears, intervalMonths, intervalDaysParts);
-      daysValue = totalDays > 0 ? totalDays : null;
-    } else {
-      // For km mode: use old intervalDays input (if any, but should be empty)
-      daysValue = intervalDays.trim() ? parseInt(intervalDays.trim(), 10) : null;
+    const months = measurementMode === 'km' ? 0 : intervalYears*12+intervalMonths;
+    if (measurementMode !== 'calendar' && (!kmValue || kmValue <= 0)) {
+      setError(RU.items.intervalKmRequired); setIsSubmitting(false); return;
     }
-
-    if (measurementMode === 'km') {
-      // Для режима km: intervalKm обязателен
-      if (!kmValue || kmValue <= 0) {
-        setError(RU.items.intervalKmRequired);
-        setIsSubmitting(false);
-        return;
-      }
-    } else if (measurementMode === 'calendar') {
-      // Для режима calendar: totalDays from Y/M/D parts обязателен и > 0
-      if (!daysValue || daysValue <= 0) {
-        setError(RU.items.intervalDaysRequired);
-        setIsSubmitting(false);
-        return;
-      }
+    if (months > 1200 || (measurementMode !== 'km' && !months && !intervalDaysParts)) {
+      setError(RU.items.intervalDaysRequired); setIsSubmitting(false); return;
     }
-
-    // Валидация: интервалы должны быть положительными числами (если указаны)
-    if (kmValue !== null && kmValue <= 0) {
-      setError(RU.items.errorInvalidInterval);
-      setIsSubmitting(false);
-      return;
+    if (first && !parseMileageInput(replacement.value)) {
+      setError(RU.items.serviceEvent.errorMileageRequired); setIsSubmitting(false); return;
     }
-
-    if (daysValue !== null && (isNaN(daysValue) || daysValue <= 0)) {
-      setError(RU.items.errorInvalidInterval);
-      setIsSubmitting(false);
-      return;
-    }
-
     // Валидация: notifyBeforeDays обязателен
     const notifyDaysValue = notifyBeforeDays.trim() ? parseInt(notifyBeforeDays.trim(), 10) : null;
 
@@ -473,8 +416,8 @@ export default function AddServiceItemForm({
 
     try {
       // Prepare interval values: send null for hidden field
-      const finalIntervalKm = measurementMode === 'km' ? kmValue : null;
-      const finalIntervalDays = measurementMode === 'calendar' ? daysValue : null;
+      const finalIntervalKm = measurementMode !== 'calendar' ? kmValue : null;
+      const finalIntervalDays = measurementMode !== 'km' ? intervalDaysParts : null;
 
       // Use measurementMode from state (explicit user choice, no auto-detection)
       if (mode === 'edit' && initialItem) {
@@ -484,19 +427,24 @@ export default function AddServiceItemForm({
           intervalKm: finalIntervalKm,
           intervalDays: finalIntervalDays,
           notifyBeforeDays: notifyDaysValue,
-          notifyBeforeKm: null, // Always null (removed from UI)
-          measurementMode,
+          notifyBeforeKm: finalIntervalKm && warnKm ? Number(warnKm) : null,
+          intervalMonths: months,
+          measurementMode: measurementMode === 'both' ? 'calendar' : measurementMode,
           note: note ? trimWhitespace(note) : null,
         });
       } else {
         // Create new item
         await createServiceItem({
+          requestId: request.current ??= crypto.randomUUID(),
+          replacement: first ? {occurredAt:replacement.at,mileageKm:parseMileageInput(replacement.value)!,
+            mileageSource:replacement.source} : undefined,
           title: trimWhitespace(title),
           intervalKm: finalIntervalKm,
           intervalDays: finalIntervalDays,
           notifyBeforeDays: notifyDaysValue,
-          notifyBeforeKm: null, // Always null (removed from UI)
-          measurementMode,
+          notifyBeforeKm: finalIntervalKm && warnKm ? Number(warnKm) : null,
+          intervalMonths: months,
+          measurementMode: measurementMode === 'both' ? 'calendar' : measurementMode,
           note: note ? trimWhitespace(note) : null,
         });
       }
@@ -518,7 +466,7 @@ export default function AddServiceItemForm({
         setTitle('');
         setMeasurementMode('km');
         setIntervalKm('');
-        setIntervalDays('');
+        resetCycle();
         setNotifyBeforeDays(mode === 'create' ? '30' : '');
         setNote('');
         setSuccessMessage(null);
@@ -584,7 +532,7 @@ export default function AddServiceItemForm({
       setTitle('');
       setMeasurementMode('km');
       setIntervalKm('');
-      setIntervalDays('');
+      resetCycle();
       setNotifyBeforeDays('30');
       setNote('');
     }
@@ -673,16 +621,18 @@ export default function AddServiceItemForm({
             >
               {RU.items.measurementModeCalendar}
             </button>
+            <button type="button" className={measurementMode === 'both' ? 'active' : ''}
+              onClick={()=>handleMeasurementModeChange('both')} disabled={isSubmitting}>{t('По пробегу или времени')}</button>
           </div>
           <small className="form-help-text">
             {measurementMode === 'km' 
               ? RU.items.measurementModeHelpKm 
-              : RU.items.measurementModeHelpCalendar}
+              : measurementMode === 'both' ? t('По пробегу или времени') : RU.items.measurementModeHelpCalendar}
           </small>
         </div>
 
         {/* Show intervalKm only for km mode */}
-        {measurementMode === 'km' && (
+        {measurementMode !== 'calendar' && (
           <div className="form-field">
             <label htmlFor="intervalKm">
               {RU.items.intervalKmLabel}
@@ -703,24 +653,26 @@ export default function AddServiceItemForm({
           </div>
         )}
 
-        {/* Show Y/M/D wheel picker only for calendar mode */}
-        {measurementMode === 'calendar' && (
+        {/* Calendar components remain independent, including legacy exact days */}
+        {measurementMode !== 'km' && (
           <div className="form-field">
             <label>
               {RU.items.intervalCalendarLabel}
               <span style={{ color: '#dc2626' }}> *</span>
             </label>
-            <WheelPicker
-              years={intervalYears}
-              months={intervalMonths}
-              days={intervalDaysParts}
-              onChange={({ years, months, days }) => {
-                setIntervalYears(years);
-                setIntervalMonths(months);
-                setIntervalDaysParts(days);
-              }}
-            />
-            <small className="form-help-text">{RU.items.intervalCalendarHelp}</small>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>
+              {([
+                [t('Годы'), intervalYears, setIntervalYears, 100],
+                [t('Месяцы'), intervalMonths, setIntervalMonths, 1200],
+                [t('Дни'), intervalDaysParts, setIntervalDaysParts, 36500],
+              ] as const).map(([label, value, setValue, max]) => (
+                <label key={label}>{label}
+                  <input type="number" inputMode="numeric" className="mileage-input" min="0" max={max}
+                    value={value || ''} placeholder="0" disabled={isSubmitting}
+                    onChange={event => setValue(Number(event.target.value))}/>
+                </label>
+              ))}
+            </div>
           </div>
         )}
 
@@ -745,6 +697,18 @@ export default function AddServiceItemForm({
         </div>
 
 
+        {measurementMode !== 'calendar' && <label className="form-field">{t('Напомнить за (км)')}
+          <input type="number" min="1" value={warnKm} onChange={e=>setWarnKm(e.target.value)} className="mileage-input"/></label>}
+        {mode === 'create' && <div className="form-field">
+          <label><input type="checkbox" checked={first} onChange={e=>setFirst(e.target.checked)}/> {t('Указать последнюю замену')}</label>
+          {first && <>
+            <input aria-label={RU.items.serviceEvent.changeDate} type="datetime-local" required className="date-input"
+              value={replacement.date} onChange={e=>replacement.setDate(e.target.value)}/>
+            <label>{RU.items.serviceEvent.mileageLabel}<input inputMode="numeric" required className="mileage-input"
+              value={formatMileageInput(replacement.value)} onChange={e=>replacement.manual(e.target.value)}/></label>
+            <small>{replacement.label} · <button type="button" className="toggle-button" onClick={()=>replacement.manual(null)}>{t('Пересчитать')}</button></small>
+          </>}
+        </div>}
         <div className="form-field">
           <label htmlFor="note">{RU.items.noteLabel}</label>
           <textarea
@@ -784,7 +748,7 @@ export default function AddServiceItemForm({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || !title.trim()}
+            disabled={isSubmitting || !!successMessage || !title.trim()}
             className="submit-button"
           >
             {isSubmitting 

@@ -1,5 +1,6 @@
 'use client';
 
+import {useReplacement} from './useReplacement';
 import { useCopy } from '@/lib/i18n/client';
 
 import ModalSheet from './ModalSheet';
@@ -213,11 +214,10 @@ export default function AddServiceEventForm({
   onClose,
   onSuccess,
 }: AddServiceEventFormProps) {
-  const { formatMileageInput, formatNumber, RU, errorMessageText } = useCopy();
-  const [mileageKm, setMileageKm] = useState(
-    defaultMileage ? formatMileageInput(String(defaultMileage)) : ''
-  );
-  const [occurredAt, setOccurredAt] = useState(toDateTimeLocalValue(new Date()));
+  const { formatMileageInput, formatNumber, RU, t, errorMessageText } = useCopy();
+  const estimate = useReplacement(isOpen);
+  const {date: occurredAt, setDate:setOccurredAt, manual:setMileageKm, value:mileageKm} = estimate;
+  const request = useRef<string|null>(null);
   const [showDate, setShowDate] = useState(false);
   const [showNote, setShowNote] = useState(false);
   const [note, setNote] = useState('');
@@ -233,7 +233,8 @@ export default function AddServiceEventForm({
   useEffect(() => {
     if (isOpen) {
       // Сбрасываем форму при открытии
-      setMileageKm(defaultMileage ? formatMileageInput(String(defaultMileage)) : '');
+      setMileageKm(null);
+      request.current = null;
       setNote('');
       setOccurredAt(toDateTimeLocalValue(new Date()));
       setShowDate(false);
@@ -266,13 +267,15 @@ export default function AddServiceEventForm({
     try {
       await addServiceEvent({
         serviceItemId,
-        occurredAt: fromDateTimeLocalValue(occurredAt),
+        occurredAt: estimate.at,
+        mileageSource:estimate.source, requestId:request.current ??= crypto.randomUUID(),
         mileageKm: mileage,
         note: note ? trimWhitespace(note) : null,
       });
 
       // Success: reset form
-      setMileageKm(defaultMileage ? formatMileageInput(String(defaultMileage)) : '');
+      setMileageKm(null);
+      request.current = null;
       setNote('');
       setOccurredAt(toDateTimeLocalValue(new Date()));
       setShowDate(false);
@@ -310,7 +313,8 @@ export default function AddServiceEventForm({
   };
 
   const handleCancel = () => {
-    setMileageKm(defaultMileage ? formatMileageInput(String(defaultMileage)) : '');
+    setMileageKm(null);
+      request.current = null;
     setNote('');
     setError(null);
     setShowDate(false);
@@ -361,6 +365,7 @@ export default function AddServiceEventForm({
               className="mileage-input"
               aria-describedby={defaultMileage ? 'serviceEventLastReading' : undefined}
             />
+            <div className="form-field-hint">{estimate.label} · <button type="button" className="toggle-button" onClick={()=>setMileageKm(null)}>{t('Пересчитать')}</button></div>
             {defaultMileage ? (
               <p id="serviceEventLastReading" className="form-field-hint" data-testid="service-event-last-reading">
                 {RU.items.serviceEvent.lastReading.replace('{value}', formatNumber(defaultMileage))}

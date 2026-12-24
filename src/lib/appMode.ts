@@ -51,6 +51,7 @@ function getCookieBridge() {
  * @returns Current app mode (defaults to LIVE if not set)
  */
 export function getAppMode(): AppMode {
+  if (process.env.NODE_ENV === 'production') return AppMode.LIVE;
   if (typeof window === 'undefined') {
     // Server-side: read from cookie
     const bridge = getCookieBridge();

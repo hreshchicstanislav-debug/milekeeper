@@ -34,9 +34,13 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const request = useRef<string | null>(null);
   const mileageInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
+  useEffect(()=>{
+    if(new URLSearchParams(window.location.search).get('mileage')==='1')setIsOpen(true);
+  },[]);
   // Update mode and occurredAt when form opens or mode changes
   useEffect(() => {
     const currentMode = getAppMode();
@@ -108,6 +112,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
 
     try {
       const result = await addOdometerEntry({
+        requestId: request.current ??= crypto.randomUUID(),
         occurredAt: submissionOccurredAt,
         mileageKm: mileage,
         note: note ? trimWhitespace(note) : null,
@@ -133,6 +138,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
       }
 
       // Success: reset form and close
+      request.current = null;
       setMileageKm('');
       setNote('');
       // Reset occurredAt based on current mode (already updated for TEST mode above)
@@ -220,10 +226,12 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
               className="mileage-input"
               aria-describedby={lastMileageKm !== null ? 'mileageGainPreview' : undefined}
             />
+            {lastMileageKm !== null && <button type="button" className="btn-secondary" disabled={isSubmitting}
+              onClick={() => setMileageKm(String(lastMileageKm))}>{t('Пробег не изменился')}</button>}
             {lastMileageKm !== null && (
               <p id="mileageGainPreview" className="form-field-hint mileage-gain-preview" aria-live="polite" data-gain={gainPreview.kind}>
                 {gainPreview.kind === 'gain'
-                  ? RU.mileageForm.gainPreview.replace('{value}', formatNumber(gainPreview.km))
+                  ? gainPreview.km===0?t('Пробег не изменился'):RU.mileageForm.gainPreview.replace('{value}', formatNumber(gainPreview.km))
                   : gainPreview.kind === 'not-greater'
                     ? RU.mileageForm.notGreaterHint.replace('{value}', formatNumber(gainPreview.lastKm))
                     : null}

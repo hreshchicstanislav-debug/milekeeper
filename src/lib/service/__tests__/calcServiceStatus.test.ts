@@ -440,8 +440,8 @@ describe('calcServiceStatus', () => {
       // Then: remainingKm should be 0
       expect(result.remainingKm).toBe(0);
       
-      // And: status should be OVERDUE (0 <= 0)
-      expect(result.status).toBe('OVERDUE');
+      expect(result.dueNow).toBe(true);
+      expect(result.status).toBe('SOON');
     });
   });
 });

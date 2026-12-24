@@ -79,7 +79,7 @@ export function shouldShowSoonMaintenanceBlock(
 ): boolean {
   return items.some((item) => {
     // Always show overdue items
-    if (item.isOverdue) {
+    if (item.isOverdue || item.status === 'SOON') {
       return true;
     }
 
@@ -114,7 +114,7 @@ export function pickSoonMaintenanceItems(
   // Filter to only qualifying items
   const qualifying = items.filter((item) => {
     // Always include overdue items
-    if (item.isOverdue) {
+    if (item.isOverdue || item.status === 'SOON') {
       return true;
     }
 
@@ -159,8 +159,8 @@ export function pickSoonMaintenanceItems(
     return a.title.localeCompare(b.title, 'ru');
   });
 
-  // Limit to MAX_ITEMS
-  const selected = qualifying.slice(0, thresholds.MAX_ITEMS);
+  // Keep all urgent items. Callers can still request a reduced non-urgent list.
+  const selected = qualifying.filter((item,index)=>index<thresholds.MAX_ITEMS || item.isOverdue || item.remainingDays===0 || item.remainingKm===0);
 
   // Format and return
   return selected.map((item) => {

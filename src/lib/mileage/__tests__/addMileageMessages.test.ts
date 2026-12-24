@@ -16,7 +16,7 @@ describe('addMileageErrorText', () => {
   });
 
   it('explains the mileage rejection (RU/EN)', () => {
-    expect(addMileageErrorText(ru, { reason: 'mileage-not-greater' })).toBe('Пробег должен быть больше предыдущего значения');
+    expect(addMileageErrorText(ru, { reason: 'mileage-not-greater' })).toBe('Пробег не может быть меньше предыдущего значения');
     expect(addMileageErrorText(en, { reason: 'mileage-not-greater' })).toBe(en.RU.mileageForm.errorMileageMustBeGreater);
     expect(en.RU.mileageForm.errorMileageMustBeGreater).not.toMatch(/[А-Яа-яЁё]/);
   });

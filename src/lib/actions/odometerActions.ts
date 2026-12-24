@@ -20,23 +20,19 @@ import { resolveNewReadingTime } from '../mileage/readingChronology';
 async function _listOdometerEntries(limit?: number): Promise<OdometerEntry[]> {
   const { supabase, userId } = await getRlsClientAndUserId();
   
-  let query = supabase
-    .from('odometer_entries')
-    .select('*')
-    .eq('user_id', userId)
-    .order('occurred_at', { ascending: false });
-  
-  if (limit !== undefined) {
-    query = query.limit(limit);
-  }
-  
-  const { data, error } = await query;
-  
-  if (error) {
-    throw new Error(`Failed to list odometer entries: ${error.message}`);
-  }
-  
-  return data || [];
+  const entries:OdometerEntry[]=[];
+  // Fetch in deterministic pages, including frequent readings beyond the REST row cap.
+  const size=500;
+  do {
+    const n=Math.min(size, (limit??Infinity)-entries.length);
+    if(n<=0)break;
+    const {data,error}=await supabase.from('odometer_entries').select('*').eq('user_id',userId)
+      .order('occurred_at',{ascending:false}).order('id').range(entries.length,entries.length+n-1);
+    if(error)throw new Error('Failed to list odometer entries');
+    entries.push(...data);
+    if(data.length<n) break;
+  }while(true);
+  return entries;
 }
 
 export async function listOdometerEntries(limit?: number): Promise<OdometerEntry[]> {
@@ -107,6 +103,7 @@ async function _getMaxMileageEntry(): Promise<OdometerEntry | null> {
     .select('*')
     .eq('user_id', userId)
     .order('mileage_km', { ascending: false })
+    .order('occurred_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   
@@ -174,7 +171,7 @@ export async function addOdometerEntry(
 ): Promise<AddOdometerEntryResult> {
   if (
     !(input.occurredAt instanceof Date) || Number.isNaN(input.occurredAt.getTime()) ||
-    typeof input.mileageKm !== 'number' || !Number.isFinite(input.mileageKm) || input.mileageKm <= 0
+    typeof input.mileageKm !== 'number' || !Number.isSafeInteger(input.mileageKm) || input.mileageKm <= 0 || input.occurredAt.getTime()>Date.now()+60000
   ) {
     return { ok: false, reason: 'invalid-input' };
   }
@@ -211,7 +208,7 @@ export async function addOdometerEntry(
   }
 
   const maxMileage = maxMileageData?.mileage_km ?? null;
-  if (maxMileage !== null && input.mileageKm <= maxMileage) {
+  if (maxMileage !== null && input.mileageKm < maxMileage) {
     return { ok: false, reason: 'mileage-not-greater' };
   }
 
@@ -228,6 +225,7 @@ export async function addOdometerEntry(
     .from('odometer_entries')
     .insert({
       user_id: userId,
+      ...(input.requestId && {id: input.requestId}),
       occurred_at: time.occurredAt.toISOString(),
       mileage_km: input.mileageKm,
       note: input.note || null,
@@ -340,9 +338,9 @@ export async function updateLatestOdometerEntry(
   const previousEntry = topEntries && topEntries.length > 1 ? topEntries[1] : null;
   
   // Validate mileage monotonicity
-  if (previousEntry !== null && input.mileageKm <= previousEntry.mileage_km) {
+  if (previousEntry !== null && input.mileageKm < previousEntry.mileage_km) {
     throw new Error(
-      `Пробег должен быть больше предыдущей записи. ` +
+      `Пробег не может быть меньше предыдущей записи. ` +
       `Предыдущая запись: ${previousEntry.mileage_km} km, указано: ${input.mileageKm} km`
     );
   }

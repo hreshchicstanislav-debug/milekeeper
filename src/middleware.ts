@@ -51,6 +51,12 @@ function redirectToRecovery(request: NextRequest): NextResponse {
 
 export async function middleware(request: NextRequest) {
   const originalPath = request.nextUrl.pathname;
+  if (process.env.VERCEL_ENV === 'preview' && !isDemoPath(originalPath)) {
+    if (originalPath.startsWith('/api/') || originalPath.startsWith('/auth/') || request.method !== 'GET')
+      return withNoStore(new NextResponse(null,{status:404}));
+    return withNoStore(NextResponse.redirect(new URL(localeFromPath(originalPath)==='en'?'/en/demo':'/demo',request.url)));
+  }
+  if (originalPath.startsWith('/api/')) return withNoStore(NextResponse.next());
   const locale = originalPath === '/auth/callback' || originalPath === '/auth/recover'
     ? (originalPath === '/auth/recover' ? localeFromPath(request.nextUrl.searchParams.get('next') ?? '/')
       : callbackLocale(request.cookies.get(LOCALE_COOKIE)?.value)) : localeFromPath(originalPath);
@@ -107,6 +113,6 @@ export const config = {
      * so that no future route can fall through the gap by accident. A service
      * worker and an offline page would be added here the same way.
      */
-    '/((?!api|_next/static|_next/image|favicon\\.ico|apple-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|manifest\\.webmanifest).*)',
+    '/((?!sw\\.js|_next/static|_next/image|favicon\\.ico|apple-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|manifest\\.webmanifest).*)',
   ],
 };

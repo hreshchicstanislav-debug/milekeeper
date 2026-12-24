@@ -21,10 +21,11 @@ describe('one next step based on successfully loaded own data', () => {
     const second = { ...item, id: 'brakes', measurement_mode: 'calendar' as const, interval_days: 365, interval_km: null };
     expect(getGettingStartedStep({ ...withReplacement, dailyRate: 40, serviceItems: [item, second], lastEventsMap: { oil: event, brakes: null } })).toEqual({ kind: 'replacement', item: second });
   });
-  it.each([null, 0, NaN, Infinity])('explains real history when pace is unavailable (%s)', dailyRate => expect(getGettingStartedStep({ ...withReplacement, dailyRate })).toEqual({ kind: 'history' }));
+  it('accepts confirmed standstill',()=>expect(getGettingStartedStep({...withReplacement,dailyRate:0})).toBeNull());
+  it.each([null, NaN, Infinity])('explains real history when pace is unavailable (%s)', dailyRate => expect(getGettingStartedStep({ ...withReplacement, dailyRate })).toEqual({ kind: 'history' }));
   it('does not gate calendar calculations on pace', () => {
     const calendar = { ...item, measurement_mode: 'calendar' as const, interval_km: null, interval_days: 365 };
-    expect(getGettingStartedStep({ ...withReplacement, serviceItems: [calendar] })?.kind).toBe('history');
+    expect(getGettingStartedStep({ ...withReplacement, serviceItems: [calendar] })).toBeNull();
     const result = calcServiceStatus({ serviceItem: calendar, lastEvent: event, latestOdometerMileageKm: 120000, dailyKmRate: null, now });
     expect(result.remainingDays).toBeGreaterThan(0);
     expect(result.status).not.toBe('UNKNOWN');
@@ -35,6 +36,11 @@ describe('one next step based on successfully loaded own data', () => {
     [reading('2026-10-12T08:00:00Z', 120100), reading('2026-10-11T08:00:00Z')],
   ])('uses the real calculator for same-day, unchanged and future history', (...entries) => {
     const dailyRate = calculateDailyMileageRateToBe(entries, now).dailyRate;
+    if (entries[0].mileage_km === entries[1].mileage_km) {
+      expect(dailyRate).toBe(0);
+      expect(getGettingStartedStep({...withReplacement,dailyRate})).toBeNull();
+      return;
+    }
     expect(dailyRate).toBeNull();
     expect(getGettingStartedStep({ ...withReplacement, odometerEntries: entries, dailyRate })?.kind).toBe('history');
   });
@@ -43,6 +49,11 @@ describe('one next step based on successfully loaded own data', () => {
     [reading('2026-01-11T08:00:00Z'), reading('2026-01-10T08:00:00Z', 119900)],
   ])('hides onboarding with positive pace including old-history fallback', (...entries) => {
     const dailyRate = calculateDailyMileageRateToBe(entries, now).dailyRate;
+    if (entries[0].occurred_at.startsWith('2026-01')) {
+      expect(dailyRate).toBeNull();
+      expect(getGettingStartedStep({...withReplacement,dailyRate})?.kind).toBe('history');
+      return;
+    }
     expect(dailyRate).toBeGreaterThan(0);
     expect(getGettingStartedStep({ ...withReplacement, odometerEntries: entries, dailyRate })).toBeNull();
   });

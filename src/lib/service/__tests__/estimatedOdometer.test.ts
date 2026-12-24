@@ -120,13 +120,13 @@ describe('computeEstimatedOdometer', () => {
     }
   });
 
-  it('keeps extrapolating without any staleness cap', () => {
+  it('stops extrapolating stale readings', () => {
     const entry = odometerEntry(new Date(2026, 2, 1, 9, 0, 0), 467910);
     // 365 calendar days later (2026 and early 2027 are non-leap)
     const r = computeEstimatedOdometer(entry, 40, new Date(2027, 2, 1, 12, 0, 0));
 
     expect(r.elapsedDays).toBe(365);
-    expect(r.estimatedKm).toBe(467910 + 365 * 40);
-    expect(r.isEstimated).toBe(true);
+    expect(r.estimatedKm).toBe(467910);
+    expect(r.isEstimated).toBe(false);
   });
 });

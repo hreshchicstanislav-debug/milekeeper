@@ -14,6 +14,7 @@ export interface OdometerEntry {
 }
 
 export interface OdometerEntryInput {
+  requestId?: string;
   occurredAt: Date;
   mileageKm: number;
   note?: string | null;
@@ -25,6 +26,8 @@ export interface ServiceItem {
   user_id: string;
   title: string;
   interval_km: number | null;
+  interval_months?: number;
+  interval_extra_days?: number | null;
   interval_days: number | null;
   notify_before_days: number;
   notify_before_km: number | null; // Nullable (removed from UI)
@@ -35,8 +38,11 @@ export interface ServiceItem {
 }
 
 export interface ServiceItemInput {
+  requestId?: string;
+  replacement?: Omit<ServiceEventInput, 'serviceItemId'>;
   title: string;
   intervalKm?: number | null;
+  intervalMonths?: number;
   intervalDays?: number | null;
   notifyBeforeDays: number;
   notifyBeforeKm?: number | null; // Optional (removed from UI, always null)
@@ -47,6 +53,7 @@ export interface ServiceItemInput {
 export interface ServiceItemUpdate {
   title?: string;
   intervalKm?: number | null;
+  intervalMonths?: number;
   intervalDays?: number | null;
   notifyBeforeDays?: number;
   notifyBeforeKm?: number | null; // Optional (removed from UI, always null)
@@ -56,7 +63,9 @@ export interface ServiceItemUpdate {
 }
 
 // Service Event Types
+export type MileageSource = 'manual' | 'actual' | 'interpolated' | 'estimated';
 export interface ServiceEvent {
+  mileage_source?: MileageSource;
   id: string;
   user_id: string;
   service_item_id: string;
@@ -67,6 +76,8 @@ export interface ServiceEvent {
 }
 
 export interface ServiceEventInput {
+  requestId?: string;
+  mileageSource?: MileageSource;
   serviceItemId: string;
   occurredAt: Date;
   mileageKm?: number;

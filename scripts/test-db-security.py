@@ -65,18 +65,27 @@ def main():
             # Apply the historical schema, then install representative existing
             # records before testing the two new migrations. No production data.
             new_names = {'restrict_keep_alive_access', 'enforce_service_event_owner'}
-            old = [m for m in migrations if not any(name in m.stem for name in new_names)]
-            new = [m for m in migrations if m not in old]
+            later = [m for m in migrations if m.name >= '202612']
+            old = [m for m in migrations if m not in later and not any(name in m.stem for name in new_names)]
+            new = [m for m in migrations if m not in old and m not in later]
             if len(new) != 2:
                 raise SystemExit('Expected the two stage-1 migrations.')
             for migration in old:
                 run(psql + ['-f', str(migration)], stdout=subprocess.DEVNULL)
             run(psql + ['-f', str(ROOT / 'supabase/tests/fixtures/security_existing_data.sql')],
                 stdout=subprocess.DEVNULL)
-            for migration in new:
+            run(psql + ['-c', "alter table odometer_entries add column source text not null default 'user'; create index idx_odometer_entries_source on odometer_entries(source);"])
+            for migration in new + later:
                 print(f'Applying {migration.name}', flush=True)
                 run(psql + ['-f', str(migration)], stdout=subprocess.DEVNULL)
             run(psql + ['-f', str(ROOT / 'supabase/tests/database_security.sql')])
+
+            run(psql + ['-f', str(ROOT / 'supabase/tests/mk02.sql')])
+            run(psql + ['-c','CREATE DATABASE mk_clean;'])
+            clean = psql.copy()
+            clean[clean.index('-d') + 1] = 'mk_clean'
+            for path in [ROOT / 'supabase/tests/fixtures/security_bootstrap.sql', *migrations]:
+                run(clean + ['-f',str(path)],stdout=subprocess.DEVNULL)
 
             # A second isolated database verifies failure/rollback when historical
             # data violate the new FK. No automated repair or deletion is allowed.

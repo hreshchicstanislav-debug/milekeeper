@@ -24,6 +24,8 @@ export interface UrgencySortMeta {
   status: string;
   /** Days until replacement (null if unavailable) */
   daysToReplace: number | null;
+  dueNow?: boolean;
+  remainingKm?: number | null;
   /** Whether the prediction is reliable (for SOON status) */
   isPredictionReliable: boolean;
   /** Optional: item title or id for stable tie-breaking */
@@ -94,6 +96,11 @@ export function compareByUrgency(a: UrgencySortMeta, b: UrgencySortMeta): number
   const categoryA = categorizeUrgency(a);
   const categoryB = categorizeUrgency(b);
   
+  if (a.status !== 'OVERDUE' && b.status !== 'OVERDUE' && !!a.dueNow !== !!b.dueNow)
+    return a.dueNow ? -1 : 1;
+  if (a.status === 'OVERDUE' && b.status === 'OVERDUE' &&
+    a.remainingKm != null && b.remainingKm != null && a.remainingKm < 0 && b.remainingKm < 0 && a.remainingKm !== b.remainingKm)
+    return a.remainingKm - b.remainingKm;
   // Primary: Category priority
   const priorityA = CATEGORY_PRIORITY[categoryA];
   const priorityB = CATEGORY_PRIORITY[categoryB];

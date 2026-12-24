@@ -11,6 +11,7 @@ import MarkReplacementButton from '@/app/components/MarkReplacementButton';
 import ItemHistoryList from '@/app/components/ItemHistoryList';
 import { ITEM_HISTORY_FETCH_LIMIT } from '@/lib/service/replacementIntervals';
 import AddServiceItemForm from '@/app/components/AddServiceItemForm';
+import { formatInterval, formatServiceTimeFromSignedDays as formatTime } from '@/lib/format/formatServiceTime';
 import { calcServiceStatus } from '@/lib/service/calcServiceStatus';
 import type { EstimatedOdometerResult } from '@/lib/service/estimatedOdometer';
 import { logMileageComparison } from '@/lib/dev/mileageDiagnostics';
@@ -35,7 +36,7 @@ export default function ItemDetailsPageClient({
   dailyKmRate = null,
   initialTab = 'history',
 }: ItemDetailsPageClientProps) {
-  const { RU, t, formatNumber, formatServiceTimeFromSignedDays, path, systemText, errorMessageText } = useCopy();
+  const { RU, t, formatNumber, path, systemText, errorMessageText } = useCopy();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [history, setHistory] = useState<ServiceEvent[]>([]);
@@ -126,19 +127,17 @@ export default function ItemDetailsPageClient({
   };
 
   const handleRefresh = () => {
+    void loadHistory(true);
     router.refresh();
   };
 
   // Show only relevant interval based on measurement_mode
   const intervals: string[] = [];
-  if (item.measurement_mode === 'km' && item.interval_km) {
-    intervals.push(RU.items.everyKm.replace('{value}', formatNumber(item.interval_km)));
-  } else if (item.measurement_mode === 'calendar' && item.interval_days) {
-    intervals.push(RU.items.everyDays.replace('{value}', formatNumber(item.interval_days)));
-  }
+  if (item.interval_km) intervals.push(RU.items.everyKm.replace('{value}', formatNumber(item.interval_km)));
+  if (item.interval_days || item.interval_months) intervals.push(systemText(formatInterval(item.interval_months ?? 0,item.interval_days ?? 0)));
 
   // Get last event: from prop, or from history if available
-  const lastEvent = propLastEvent || (history.length > 0 ? history[0] : null);
+  const lastEvent = propLastEvent ?? null;
 
   // Calculate status using helper (forecasts run on the estimated odometer)
   const currentMileage = estimatedOdometer.estimatedKm;
@@ -164,7 +163,8 @@ export default function ItemDetailsPageClient({
   
   const statusResult = calcServiceStatus({
     serviceItem: item,
-    latestOdometerMileageKm: currentMileage,
+    latestOdometerMileageKm: estimatedOdometer.lastActualKm,
+      estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
     lastEvent,
     dailyKmRate,
     now: getAppNow(),
@@ -172,11 +172,10 @@ export default function ItemDetailsPageClient({
 
   const formatMetricValue = (value: number, unit: string) => {
     if (unit === 'дней') {
-      return formatServiceTimeFromSignedDays(value);
+      return systemText(formatTime(value,statusResult.today));
     }
-    if (value <= 0) {
-      return `${RU.items.details.calcExceeded} ${formatNumber(Math.abs(value))} ${systemText(unit)}`;
-    }
+    if (value === 0) return t('Пора менять');
+    if (value < 0) return systemText(statusResult.why);
     return `${formatNumber(value)} ${systemText(unit)}`;
   };
 
@@ -230,7 +229,7 @@ export default function ItemDetailsPageClient({
             ) : history.length === 0 ? (
               <div className="item-history-empty">{RU.items.historyEmpty}</div>
             ) : (
-              <ItemHistoryList events={history} />
+              <ItemHistoryList events={history} onChange={handleRefresh} />
             )}
           </div>
         ) : (
@@ -266,7 +265,7 @@ export default function ItemDetailsPageClient({
             </div>
 
             {/* Intervals */}
-            {item.measurement_mode === 'km' && item.interval_km !== null && (
+            {item.interval_km !== null && (
               <div className="calc-block">
                 <div className="calc-row" style={{ marginBottom: '8px', fontWeight: 600 }}>
                   <span>{RU.items.details.calcIntervals}</span>
@@ -277,14 +276,14 @@ export default function ItemDetailsPageClient({
                 </div>
               </div>
             )}
-            {item.measurement_mode === 'calendar' && item.interval_days !== null && (
+            {item.interval_days !== null && (
               <div className="calc-block">
                 <div className="calc-row" style={{ marginBottom: '8px', fontWeight: 600 }}>
                   <span>{RU.items.details.calcIntervals}</span>
                 </div>
                 <div className="calc-row">
                   <span className="k">{RU.items.details.calcByTime}</span>
-                  <span className="v">{formatNumber(item.interval_days)}  {t("дней")}</span>
+                  <span className="v">{systemText(formatInterval(item.interval_months ?? 0,item.interval_days))}</span>
                 </div>
               </div>
             )}
@@ -296,18 +295,18 @@ export default function ItemDetailsPageClient({
               </div>
               <div className="calc-row">
                 <span className="k">{t("Уведомлять за, дней")}</span>
-                <span className="v">{formatNumber(item.notify_before_days)}  {t("дней")}</span>
+                <span className="v">{systemText(formatInterval(0,item.notify_before_days))}</span>
               </div>
             </div>
 
             {/* Average daily km rate (for km-mode items) */}
-            {item.measurement_mode === 'km' && (
+            {!!item.interval_km && (
               <div className="calc-block">
                 <div className="calc-row">
                   <span className="k">{RU.items.details.calcAvgDaily}</span>
                   <span className="v">
                     {statusResult.dailyKmRateUsed !== null && statusResult.dailyKmRateUsed !== undefined
-                      ? `${formatNumber(Math.round(statusResult.dailyKmRateUsed))} ${RU.common.km}${t("/день")}`
+                      ? `${formatNumber(Math.round(statusResult.dailyKmRateUsed*100)/100)} ${RU.common.km}${t("/день")}`
                       : RU.items.details.calcNoForecast}
                   </span>
                 </div>
@@ -319,6 +318,8 @@ export default function ItemDetailsPageClient({
               </div>
             )}
 
+            {statusResult.projectedDue && <p>{t('Обновите пробег для уточнения')}</p>}
+            {item.interval_days && !item.interval_months ? <small>{t('Интервал в днях учитывает 29 февраля.')}</small> : null}
             {/* Primary metric (limiting factor) */}
             {statusResult.status !== 'UNKNOWN' && (
               <>
@@ -338,10 +339,10 @@ export default function ItemDetailsPageClient({
                         <span className="k">{t("Следующая замена")}</span>
                         <span className="v">{formatNumber(statusResult.primary.dueValue)} {RU.common.km}</span>
                       </div>
-                      {item.measurement_mode === 'km' && statusResult.remainingDays !== null && !Number.isNaN(statusResult.remainingDays) && (
+                      {statusResult.remainingDays !== null && statusResult.remainingDays > 0 && (
                         <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
                           <span className="k">{t("Прогноз дней")}</span>
-                          <span className="v">{formatServiceTimeFromSignedDays(statusResult.remainingDays)}</span>
+                          <span className="v">≈ {systemText(formatTime(statusResult.remainingDays,statusResult.today))}</span>
                         </div>
                       )}
                     </>
@@ -350,14 +351,14 @@ export default function ItemDetailsPageClient({
                     <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
                       <span className="k">{t("Следующая замена")}</span>
                       <span className="v">
-                        <LocalDateTime iso={statusResult.primary.dueDate?.toISOString()} dateOnly />
+                        {new Date(statusResult.primary.dueValue).toLocaleDateString(undefined,{timeZone:'UTC'})}
                       </span>
                     </div>
                   )}
                 </div>
 
                 {/* Secondary metric (if exists) */}
-                {statusResult.secondary && statusResult.secondary.remainingValue !== null && (
+                {item.measurement_mode==='calendar' && statusResult.secondary && statusResult.secondary.remainingValue !== null && (
                   <div className="calc-block">
                     <div className="calc-row" style={{ marginBottom: '8px', fontWeight: 600 }}>
                       <span>{RU.items.details.calcSecondary}</span>

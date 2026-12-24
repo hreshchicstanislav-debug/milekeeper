@@ -14,10 +14,12 @@
  * Значение считается «на чтение» и никогда не записывается в БД.
  */
 
+import {civilDay, DAY_MS} from '../time/calendar';
 import type { OdometerEntry } from '../db/types';
 import { toLocalDayKey, fromLocalDayKey } from './dailyMileageRateToBe';
 
 export interface EstimatedOdometerResult {
+  timeZone?: string;
   /** Расчётный текущий пробег (целые км), null если нет ни одного фактического замера */
   estimatedKm: number | null;
   /** Последний фактический пробег (контрольная точка), null если замеров нет */
@@ -68,10 +70,10 @@ function diffLocalCalendarDays(from: Date, to: Date): number {
 export function computeEstimatedOdometer(
   lastActualEntry: OdometerEntry | null,
   dailyRate: number | null,
-  now: Date
+  now: Date, timeZone?: string
 ): EstimatedOdometerResult {
   if (!lastActualEntry) {
-    return EMPTY_RESULT;
+    return {...EMPTY_RESULT,timeZone};
   }
 
   const lastActualKm = lastActualEntry.mileage_km;
@@ -81,13 +83,13 @@ export function computeEstimatedOdometer(
   const elapsedDays =
     isNaN(occurredAt.getTime()) || isNaN(now.getTime())
       ? 0
-      : Math.max(0, diffLocalCalendarDays(occurredAt, now));
+      : Math.max(0,timeZone ? (civilDay(now,timeZone)-civilDay(occurredAt,timeZone))/DAY_MS : diffLocalCalendarDays(occurredAt, now));
 
   const hasValidRate = dailyRate !== null && Number.isFinite(dailyRate) && dailyRate > 0;
 
-  if (!hasValidRate || elapsedDays === 0) {
+  if (!hasValidRate || elapsedDays === 0 || elapsedDays > 60) {
     return {
-      estimatedKm: lastActualKm,
+      timeZone,estimatedKm: lastActualKm,
       lastActualKm,
       lastActualAt,
       elapsedDays,
@@ -100,7 +102,7 @@ export function computeEstimatedOdometer(
   const estimatedKm = Math.max(lastActualKm, Math.round(lastActualKm + elapsedDays * dailyRate));
 
   return {
-    estimatedKm,
+    timeZone,estimatedKm,
     lastActualKm,
     lastActualAt,
     elapsedDays,

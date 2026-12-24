@@ -40,7 +40,7 @@ async function fetchServiceItemsForCurrentUser(): Promise<{ userId: string; item
 
 function computeServiceItems(items: ServiceItem[]): ServiceItem[] {
   // Pure post-processing (currently identity; ordering is handled by SQL query)
-  return items;
+  return items.map(i=>i.interval_extra_days == null ? i : {...i,interval_days:i.interval_extra_days});
 }
 
 export async function listServiceItems(): Promise<ServiceItem[]> {
@@ -69,12 +69,12 @@ export async function createServiceItem(
       throw new Error('Для режима "по пробегу" необходимо указать интервал в километрах');
     }
   } else if (input.measurementMode === 'calendar') {
-    if (input.intervalDays === null || input.intervalDays === undefined || input.intervalDays <= 0) {
+    if (input.intervalDays === null || input.intervalDays === undefined || input.intervalDays < (input.intervalMonths ? 0 : 1)) {
       throw new Error('Для режима "по календарю" необходимо указать интервал в днях');
     }
   }
   
-  // Validate notify thresholds: notifyBeforeDays required, notifyBeforeKm optional (removed from UI)
+  // Validate notify thresholds: notifyBeforeDays required, notifyBeforeKm optional
   if (input.notifyBeforeDays === undefined || input.notifyBeforeDays === null) {
     throw new Error('Поле «Уведомлять за, дней» обязательно');
   }
@@ -85,7 +85,7 @@ export async function createServiceItem(
     throw new Error('Поле «Уведомлять за, дней» не должно превышать 365 дней');
   }
   
-  // notifyBeforeKm is optional (removed from UI, always null)
+  // notifyBeforeKm is optional
   // If provided, validate it, but it's not required
   if (input.notifyBeforeKm !== undefined && input.notifyBeforeKm !== null) {
     if (typeof input.notifyBeforeKm !== 'number' || input.notifyBeforeKm <= 0 || !Number.isInteger(input.notifyBeforeKm)) {
@@ -95,22 +95,17 @@ export async function createServiceItem(
   
   const { supabase, userId } = await getRlsClientAndUserId();
   
-  const { data, error } = await supabase
-    .from('service_items')
-    .insert({
-      user_id: userId,
-      title: input.title,
-      interval_km: input.intervalKm ?? null,
-      interval_days: input.intervalDays ?? null,
-      notify_before_days: input.notifyBeforeDays,
-      notify_before_km: input.notifyBeforeKm ?? null, // Always null (removed from UI)
-      measurement_mode: input.measurementMode,
-      note: input.note || null,
-      is_active: true,
-    })
-    .select()
-    .single();
-  
+  const item = {
+    id: input.requestId ?? crypto.randomUUID(), user_id: userId, title: input.title.trim(),
+    interval_km: input.intervalKm ?? null, interval_days: input.intervalMonths ? 30*input.intervalMonths+(input.intervalDays??0) : input.intervalDays ?? null,
+    interval_extra_days:input.intervalMonths ? input.intervalDays??0 : null,
+    interval_months: input.intervalMonths ?? 0, notify_before_days: input.notifyBeforeDays,
+    notify_before_km: input.notifyBeforeKm ?? null, measurement_mode: input.measurementMode,
+    note: input.note || null, is_active: true,
+  };
+  const {data,error} = input.replacement
+    ? await supabase.rpc('mk_create_cycle',{item,replacement:input.replacement}).single<ServiceItem>()
+    : await supabase.from('service_items').insert(item).select().single();
   if (error) {
     throw new Error(`Failed to create service item: ${error.message}`);
   }
@@ -196,7 +191,7 @@ export async function updateServiceItem(
     }
     // intervalDays is optional for km mode (can be null or > 0)
   } else if (newMeasurementMode === 'calendar') {
-    if (newIntervalDays === null || newIntervalDays === undefined || newIntervalDays <= 0) {
+    if (newIntervalDays === null || newIntervalDays === undefined || newIntervalDays < ((patch.intervalMonths ?? current.interval_months) ? 0 : 1)) {
       throw new Error('Для режима "по календарю" необходимо указать интервал в днях');
     }
     // intervalKm is optional for calendar mode (can be null or > 0)
@@ -207,7 +202,7 @@ export async function updateServiceItem(
     throw new Error('Интервал в километрах должен быть положительным числом');
   }
   
-  if (newIntervalDays !== null && newIntervalDays !== undefined && newIntervalDays <= 0) {
+  if (newIntervalDays !== null && newIntervalDays !== undefined && newIntervalDays < ((patch.intervalMonths ?? current.interval_months) ? 0 : 1)) {
     throw new Error('Интервал в днях должен быть положительным числом');
   }
   
@@ -221,7 +216,7 @@ export async function updateServiceItem(
     }
   }
   
-  // notifyBeforeKm is optional (removed from UI, always null)
+  // notifyBeforeKm is optional
   // If provided, validate it, but it's not required
   if (patch.notifyBeforeKm !== undefined && patch.notifyBeforeKm !== null) {
     if (typeof patch.notifyBeforeKm !== 'number' || patch.notifyBeforeKm <= 0 || !Number.isInteger(patch.notifyBeforeKm)) {
@@ -237,7 +232,12 @@ export async function updateServiceItem(
   const updateData: Record<string, unknown> = {};
   if (patch.title !== undefined) updateData.title = patch.title.trim();
   if (patch.intervalKm !== undefined) updateData.interval_km = patch.intervalKm;
-  if (patch.intervalDays !== undefined) updateData.interval_days = patch.intervalDays;
+  if (patch.intervalMonths !== undefined) updateData.interval_months = patch.intervalMonths;
+  if (patch.intervalDays !== undefined) {
+    const months=patch.intervalMonths ?? current.interval_months;
+    updateData.interval_days = months ? 30*months+(patch.intervalDays??0) : patch.intervalDays;
+    updateData.interval_extra_days = months ? patch.intervalDays??0 : null;
+  }
   if (patch.notifyBeforeDays !== undefined) updateData.notify_before_days = patch.notifyBeforeDays;
   if (patch.notifyBeforeKm !== undefined) updateData.notify_before_km = patch.notifyBeforeKm;
   if (patch.measurementMode !== undefined) updateData.measurement_mode = patch.measurementMode;
@@ -373,7 +373,7 @@ export async function addServiceEvent(
   }
   
   // Validate that service event mileage does not exceed current max odometer mileage
-  if (input.mileageKm > maxMileageEntry.mileage_km) {
+  if (input.mileageKm > maxMileageEntry.mileage_km && (!maxMileageEntry.occurred_at || +input.occurredAt <= Date.parse(maxMileageEntry.occurred_at))) {
     throw new Error(
       `Пробег замены не может быть больше текущего пробега. ` +
       `Текущий пробег: ${maxMileageEntry.mileage_km} км, указано: ${input.mileageKm} км`
@@ -385,6 +385,8 @@ export async function addServiceEvent(
     .from('service_events')
     .insert({
       user_id: userId,
+      ...(input.requestId && {id:input.requestId}),
+      mileage_source: input.mileageSource ?? 'manual',
       service_item_id: input.serviceItemId,
       occurred_at: input.occurredAt.toISOString(),
       mileage_km: input.mileageKm,
@@ -434,7 +436,7 @@ export async function listServiceEventsByItem(
     .select('*')
     .eq('service_item_id', serviceItemId)
     .eq('user_id', userId)
-    .order('occurred_at', { ascending: false });
+    .order('occurred_at', { ascending: false }).order('mileage_km', { ascending: false });
   
   if (error) {
     throw new Error(`Failed to list service events: ${error.message}`);
@@ -520,3 +522,18 @@ function computeLastServiceEventsMap(
 }
 
 
+
+export async function changeReplacement(id: string, itemId: string, patch: {
+  occurredAt: string; mileageKm: number; note: string; mileageSource: ServiceEvent['mileage_source'];
+} | null) {
+  const {supabase,userId} = await getRlsClientAndUserId();
+  const table = supabase.from('service_events');
+  const query = patch === null ? table.delete() : table.update({
+    occurred_at: new Date(patch.occurredAt).toISOString(), mileage_km:patch.mileageKm,
+    mileage_source:patch.mileageSource, note:patch.note.trim() || null,
+  });
+  const {error} = await query.eq('user_id',userId).eq('service_item_id',itemId).eq('id',id).select('id').single();
+  if (error) throw new Error('Unable to update replacement');
+  revalidateTag(TAGS.serviceEvents,'max');
+  revalidatePath('/','layout');
+}

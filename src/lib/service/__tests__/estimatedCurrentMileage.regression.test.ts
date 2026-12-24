@@ -118,7 +118,7 @@ describe('estimated current mileage drives the forecast forward over time', () =
       computeEstimatedOdometer(lastActualEntry, DAILY_RATE, DAY_D_PLUS_7).estimatedKm
     );
 
-    const expectedDue = new Date(2026, 3, 23, 0, 0, 0, 0); // 2026-04-23
+    const expectedDue = new Date(Date.UTC(2026, 3, 23)); // 2026-04-23
     expect(dueByKmDate(atD).getTime()).toBe(expectedDue.getTime());
     expect(dueByKmDate(atD7).getTime()).toBe(expectedDue.getTime());
   });
@@ -131,7 +131,7 @@ describe('estimated current mileage drives the forecast forward over time', () =
     expect(frozen.remainingDays).toBe(53);
 
     // ...and the due date therefore slides 7 days into the future (2026-04-30)
-    expect(dueByKmDate(frozen).getTime()).toBe(new Date(2026, 3, 30, 0, 0, 0, 0).getTime());
+    expect(dueByKmDate(frozen).getTime()).toBe(new Date(Date.UTC(2026, 3, 30)).getTime());
   });
 });
 
