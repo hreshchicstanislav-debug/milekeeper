@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { listOdometerEntries } from '@/lib/actions/odometerActions';
 import type { OdometerEntry } from '@/lib/db/types';
-import { suggestMileage } from '@/lib/service/replacementMileage';
+import { parseMileageInput } from '@/lib/utils/numberFormat';
+import { replacementConflict, suggestMileage } from '@/lib/service/replacementMileage';
 import { getAppNow } from '@/lib/appNow';
 import { toDateTimeLocalValue, fromDateTimeLocalValue } from '@/lib/time/datetimeLocal';
 import { useCopy } from '@/lib/i18n/client';
@@ -47,12 +48,15 @@ export function useReplacement(active: boolean) {
           estimated: '≈ По среднему пробегу',
           manual: 'Вручную',
         };
+  const value = manual ?? String(suggestion?.mileageKm ?? '');
+  const km = parseMileageInput(value);
   return {
+    conflict: km === null || km <= 0 ? null : replacementConflict(entries, at, km, locale),
     date,
     setDate,
     at,
     manual: setManual,
-    value: manual ?? String(suggestion?.mileageKm ?? ''),
+    value,
     source,
     label: label[source],
   };

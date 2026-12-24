@@ -397,6 +397,7 @@ export default function ItemDetailsSheet({
   const statusResult = calcServiceStatus({
     serviceItem: item,
     latestOdometerMileageKm: estimatedOdometer.lastActualKm,
+      latestOdometerAt: estimatedOdometer.lastActualAt,
       estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
     lastEvent,
     dailyKmRate,
@@ -407,9 +408,11 @@ export default function ItemDetailsSheet({
     if (unit === 'дней') {
       return systemText(formatTime(value,statusResult.today));
     }
-    if (value === 0) return t('Пора менять');
+    if (statusResult.projectedDue && statusResult.estimatedRemaining) return t('Обновите пробег для уточнения');
+    const prefix = statusResult.approximateLimit || statusResult.estimatedRemaining ? '≈ ' : '';
+    if (value === 0) return prefix + t('Пора менять');
     if (value < 0) return systemText(statusResult.why);
-    return `${formatNumber(value)} ${systemText(unit)}`;
+    return prefix + formatNumber(value) + ' ' + systemText(unit);
   };
 
   return (
@@ -485,7 +488,7 @@ export default function ItemDetailsSheet({
             {/* Current mileage */}
             <div className="calc-block">
               <div className="calc-row">
-                <span className="k">{RU.items.details.calcCurrentMileage}</span>
+                <span className="k">{estimatedOdometer.isEstimated ? RU.home.estimatedMileage : RU.home.lastActualMileage}</span>
                 <span className="v">
                   {currentMileage !== null
                     ? `${estimatedOdometer.isEstimated ? '~' : ''}${formatNumber(currentMileage)} ${RU.common.km}`
@@ -494,6 +497,10 @@ export default function ItemDetailsSheet({
               </div>
             </div>
 
+            {estimatedOdometer.lastActualAt && <div className="calc-row">
+              <span className="k">{RU.home.lastMeasurement}</span>
+              <span className="v">{formatNumber(estimatedOdometer.lastActualKm!)} {RU.common.km} · <LocalDateTime iso={estimatedOdometer.lastActualAt} /></span>
+            </div>}
             {/* Last replacement */}
             <div className="calc-block">
               <div className="calc-row">
@@ -501,7 +508,7 @@ export default function ItemDetailsSheet({
                 <span className="v">
                   {lastEvent ? (
                     <>
-                      <LocalDateTime iso={lastEvent.occurred_at} /> • {formatNumber(lastEvent.mileage_km)} {RU.common.km}
+                      <LocalDateTime iso={lastEvent.occurred_at} /> • {statusResult.approximateLimit && '≈ '}{formatNumber(lastEvent.mileage_km)} {RU.common.km}
                     </>
                   ) : (
                     RU.items.details.calcNoLastReplacement
@@ -534,7 +541,7 @@ export default function ItemDetailsSheet({
               </div>
             )}
 
-            {/* Notify thresholds - show only days threshold (km threshold removed from UI) */}
+            {/* Warning thresholds */}
             <div className="calc-block">
               <div className="calc-row" style={{ marginBottom: '8px', fontWeight: 600 }}>
                 <span>{RU.items.details.calcNotifyThresholds}</span>
@@ -543,6 +550,10 @@ export default function ItemDetailsSheet({
                 <span className="k">{t("Уведомлять за, дней")}</span>
                 <span className="v">{systemText(formatInterval(0,item.notify_before_days))}</span>
               </div>
+              {item.interval_km != null && item.notify_before_km != null && <div className="calc-row">
+                <span className="k">{t('Напомнить за (км)')}</span>
+                <span className="v">{formatNumber(item.notify_before_km)} {RU.common.km}</span>
+              </div>}
             </div>
 
             {/* Average daily km rate (for km-mode items) */}
@@ -564,7 +575,7 @@ export default function ItemDetailsSheet({
               </div>
             )}
 
-            {statusResult.projectedDue && <p>{t('Обновите пробег для уточнения')}</p>}
+            {(statusResult.projectedDue || statusResult.needsReading) && <p>{t('Обновите пробег для уточнения')}</p>}
             {item.interval_days && !item.interval_months ? <small>{t('Интервал в днях учитывает 29 февраля.')}</small> : null}
             {/* Primary metric (limiting factor) */}
             {statusResult.status !== 'UNKNOWN' && (
@@ -583,7 +594,7 @@ export default function ItemDetailsSheet({
                     <>
                       <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
                         <span className="k">{t("Следующая замена")}</span>
-                        <span className="v">{formatNumber(statusResult.primary.dueValue)} {RU.common.km}</span>
+                        <span className="v">{statusResult.approximateLimit && '≈ '}{formatNumber(statusResult.primary.dueValue)} {RU.common.km}</span>
                       </div>
                       {/* Show predicted days for km mode if available */}
                       {statusResult.remainingDays !== null && statusResult.remainingDays > 0 && (

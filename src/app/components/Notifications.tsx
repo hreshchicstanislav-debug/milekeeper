@@ -7,6 +7,7 @@ import { subscription } from '@/lib/notifications/browser';
 import { defaults, type Preferences } from '@/lib/notifications/plan';
 
 type State = {
+  issues?: { channel: string; state: string }[];
   settings: Preferences & { user_id?: string };
   telegram?: boolean;
   linked?: boolean;
@@ -58,6 +59,10 @@ export default function Notifications() {
           endpoint: sub?.endpoint,
         }),
       });
+      if (response.status === 429 && action === 'test') {
+        show(copy.limited);
+        return;
+      }
       if (!response.ok) throw Error();
       const result = await response.json();
       if (result.link) {
@@ -72,7 +77,7 @@ export default function Notifications() {
         localStorage.setItem('mk-device-owner', result.settings.user_id);
       if (action === 'confirm' || action === 'unlink') setLink('');
       set(result);
-      if (action === 'status' || action === 'save') change(result.settings);
+      if (!state || action === 'save') change(result.settings);
       if (action === 'save') {
         show(copy.saved);
         router.refresh();
@@ -154,6 +159,11 @@ export default function Notifications() {
             <button className="btn-primary">{t('Сохранить')}</button>
           </form>
           <p>{copy.optIn}</p>
+          {state.issues?.map(({ channel, state }) => (
+            <p key={channel} role="status">
+              {channel} · {state === 'unknown' ? copy.unknown : state === 'retry' ? copy.retry : copy.failed}
+            </p>
+          ))}
           <h3>Telegram</h3>
           {!state.telegram ? (
             <p>{copy.disabled}</p>
@@ -162,26 +172,38 @@ export default function Notifications() {
               {state.linked ? (
                 <>
                   <p>{copy.connected}</p>
-                  <button onClick={() => run('test', 'tg')}>{copy.test}</button>
+                  <button className="btn-secondary" onClick={() => run('test', 'tg')}>
+                    {copy.test}
+                  </button>
                 </>
               ) : (
-                <button onClick={() => run('link')}>{copy.link}</button>
+                <button className="btn-secondary" onClick={() => run('link')}>
+                  {copy.link}
+                </button>
               )}
               {link && (
                 <p>
                   <a href={link} rel="noreferrer" target="_blank">
                     {copy.open}
                   </a>
+                  <br />
+                  {copy.start}
                 </p>
               )}
-              {!state.linked && <button onClick={() => run('status')}>{copy.check}</button>}
+              {!state.linked && (
+                <button className="btn-secondary" onClick={() => run('status')}>
+                  {copy.check}
+                </button>
+              )}
               {state.pending && (
-                <button onClick={() => run('confirm')}>
+                <button className="btn-secondary" onClick={() => run('confirm')}>
                   {copy.confirm} · {state.pending}
                 </button>
               )}
               {(state.linked || link || state.pending) && (
-                <button onClick={() => run('unlink')}>{copy.off}</button>
+                <button className="btn-secondary" onClick={() => run('unlink')}>
+                  {copy.off}
+                </button>
               )}
             </>
           )}
@@ -192,11 +214,17 @@ export default function Notifications() {
           ) : state.subscribed ? (
             <>
               <p>{copy.connected}</p>
-              <button onClick={() => run('test', 'push')}>{copy.test}</button>
-              <button onClick={() => run('unsubscribe')}>{copy.off}</button>
+              <button className="btn-secondary" onClick={() => run('test', 'push')}>
+                {copy.test}
+              </button>
+              <button className="btn-secondary" onClick={() => run('unsubscribe')}>
+                {copy.off}
+              </button>
             </>
           ) : (
-            <button onClick={() => run('subscribe')}>{copy.push}</button>
+            <button className="btn-secondary" onClick={() => run('subscribe')}>
+              {copy.push}
+            </button>
           )}
         </fieldset>
       )}

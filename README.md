@@ -2,7 +2,7 @@
 
 [English](README.md) · [Русский](README.ru.md)
 
-[MK-IMPLEMENTATION-02](docs/mk-implementation-02/14-final-report.md) · Production notifications require server credentials. Preview runs the demo only.
+[MK-FIX-03](docs/mk-fix-03.md) · [MK-IMPLEMENTATION-02](docs/mk-implementation-02/14-final-report.md) · Production notifications require server credentials. Preview runs the demo only.
 
 MileKeeper keeps a car's maintenance on schedule. You record odometer readings and replacements; the app tracks every maintenance item against its mileage or calendar interval, estimates the current mileage between readings and forecasts when each service will be due.
 
@@ -31,7 +31,7 @@ Choose mileage, a calendar interval, or whichever comes first. Record the replac
 - Russian and English UI, phone and desktop layouts, installable web app manifest.
 - Public read-only demo and a getting-started checklist for an empty account.
 
-Not included: several vehicles per account, fleet management, push or email reminders, offline sync. Warnings are shown inside the app.
+Not included: several vehicles per account, fleet management, email reminders, offline sync. Warnings are shown inside the app.
 
 ## Architecture
 

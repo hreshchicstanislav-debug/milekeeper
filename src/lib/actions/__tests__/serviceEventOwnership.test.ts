@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/rlsServerClient', () => ({
   getRlsClientAndUserId: mocks.getClient,
 }));
-vi.mock('../odometerActions', () => ({ getMaxMileageEntry: mocks.getMileage }));
+vi.mock('../odometerActions', () => ({ getMaxMileageEntry: mocks.getMileage, listOdometerEntries: async()=>[{mileage_km:1000,occurred_at:"2026-10-09"}] }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }));
 
 import { addServiceEvent } from '../serviceActions';
@@ -90,4 +90,10 @@ describe('addServiceEvent backdating (unaffected by the odometer chronology rule
     // Only service_items and service_events are touched: the odometer is never written.
     expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(['service_items', 'service_events']);
   });
+});
+
+it('rejects a replacement below the preceding reading before insert',async()=>{
+  const later = {...input,occurredAt:new Date('2026-10-10'),mileageKm:999};
+  await expect(addServiceEvent(later)).rejects.toThrow('Исправьте пробег');
+  expect(mocks.insert).not.toHaveBeenCalled();
 });

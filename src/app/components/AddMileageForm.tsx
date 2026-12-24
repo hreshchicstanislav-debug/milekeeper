@@ -231,7 +231,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
             {lastMileageKm !== null && (
               <p id="mileageGainPreview" className="form-field-hint mileage-gain-preview" aria-live="polite" data-gain={gainPreview.kind}>
                 {gainPreview.kind === 'gain'
-                  ? gainPreview.km===0?t('Пробег не изменился'):RU.mileageForm.gainPreview.replace('{value}', formatNumber(gainPreview.km))
+                  ? gainPreview.km===0?t('Новый замер уточнит прогноз. Средний пробег учитывает и прошлые поездки.'):RU.mileageForm.gainPreview.replace('{value}', formatNumber(gainPreview.km))
                   : gainPreview.kind === 'not-greater'
                     ? RU.mileageForm.notGreaterHint.replace('{value}', formatNumber(gainPreview.lastKm))
                     : null}

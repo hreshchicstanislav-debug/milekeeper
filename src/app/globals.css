@@ -3816,7 +3816,10 @@ p {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.mk-settings { margin: 1rem 0; padding: .85rem; background: #f5f7fa; border-radius: 16px; }
+.mk-settings { margin: 0 0 .75rem; padding: 0 .85rem; background: white; border-radius: 16px; }
+.mk-settings summary { min-height: 44px; line-height: 30px; }
+.mk-settings > p:empty { margin: 0; }
+.mk-settings .btn-secondary { display: inline-flex; }
 .mk-settings summary, .mk-editor summary { cursor: pointer; color: #23538a; font-weight: 600; padding: .45rem 0; }
 .mk-settings fieldset { border: 0; padding: 0; min-width: 0; }
 .mk-settings label,.mk-editor label { display: block; margin: .75rem 0; }

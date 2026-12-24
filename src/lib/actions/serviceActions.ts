@@ -7,7 +7,8 @@
 
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { getRlsClientAndUserId } from '../supabase/rlsServerClient';
-import { getMaxMileageEntry } from './odometerActions';
+import { replacementConflict } from '../service/replacementMileage';
+import { listOdometerEntries, getMaxMileageEntry } from './odometerActions';
 import { TAGS } from '../cache/tags';
 import type {
   ServiceItem,
@@ -103,6 +104,7 @@ export async function createServiceItem(
     notify_before_km: input.notifyBeforeKm ?? null, measurement_mode: input.measurementMode,
     note: input.note || null, is_active: true,
   };
+  if (input.replacement) await checkReplacement(input.replacement.occurredAt, input.replacement.mileageKm);
   const {data,error} = input.replacement
     ? await supabase.rpc('mk_create_cycle',{item,replacement:input.replacement}).single<ServiceItem>()
     : await supabase.from('service_items').insert(item).select().single();
@@ -380,6 +382,8 @@ export async function addServiceEvent(
     );
   }
   
+  await checkReplacement(input.occurredAt, input.mileageKm);
+
   // Insert the service event
   const { data, error } = await supabase
     .from('service_events')
@@ -523,10 +527,23 @@ function computeLastServiceEventsMap(
 
 
 
+// The database repeats this check under the owner lock, including direct RPC calls.
+async function checkReplacement(at:Date,km:number|undefined) {
+  if (!Number.isSafeInteger(km) || km! < 0 || !Number.isFinite(+at)) throw new Error('Invalid replacement');
+  const conflict=replacementConflict(await listOdometerEntries(),at,km!,'ru');
+  if (conflict) throw new Error(conflict);
+}
+
 export async function changeReplacement(id: string, itemId: string, patch: {
   occurredAt: string; mileageKm: number; note: string; mileageSource: ServiceEvent['mileage_source'];
 } | null) {
   const {supabase,userId} = await getRlsClientAndUserId();
+  if (patch) {
+    const {data: current} = await supabase.from('service_events').select('occurred_at,mileage_km')
+      .eq('user_id',userId).eq('service_item_id',itemId).eq('id',id).single().throwOnError();
+    if (Date.parse(current.occurred_at)!==Date.parse(patch.occurredAt) || current.mileage_km!==patch.mileageKm)
+      await checkReplacement(new Date(patch.occurredAt),patch.mileageKm);
+  }
   const table = supabase.from('service_events');
   const query = patch === null ? table.delete() : table.update({
     occurred_at: new Date(patch.occurredAt).toISOString(), mileage_km:patch.mileageKm,

@@ -318,3 +318,12 @@ it('finishes recovery after a newer SDK pair supersedes the first in-flight sync
   expect(mocks.replace).toHaveBeenCalledOnce();
   expect(mocks.replace).toHaveBeenCalledWith('/en/history');
 });
+
+it.each(['/en/items/abc','/items/abc','/?mileage=1','/en?mileage=1'])('consumes %s only after confirmed callback',async destination=>{
+  const values=new Map([['milekeeper:oauth-return',destination]]);
+  vi.stubGlobal('sessionStorage',{getItem:(k:string)=>values.get(k),removeItem:(k:string)=>values.delete(k)});
+  mocks.pathname='/auth/callback';
+  await mount(<AuthCallback />);
+  expect(mocks.replace).toHaveBeenCalledWith(destination);
+  expect(values.size).toBe(0);
+});

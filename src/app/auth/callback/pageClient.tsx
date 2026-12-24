@@ -1,6 +1,7 @@
 'use client';
 
-import { callbackHome, readOAuthLocale, localizedPath } from '@/lib/i18n/routing';
+import { takeReturn } from '@/lib/auth/recoveryPath';
+import { readOAuthLocale, localizedPath } from '@/lib/i18n/routing';
 import { useCopy } from '@/lib/i18n/client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -45,7 +46,7 @@ export default function AuthCallbackClient() {
         const manager = getBrowserSession();
         const ok = await manager.synchronize(true);
         if (!mounted) return;
-        if (ok) router.replace(callbackHome(readOAuthLocale(locale)));
+        if (ok) router.replace(takeReturn(readOAuthLocale(locale)));
         else setErrorText(manager.state.message ?? t("Не удалось синхронизировать сессию. Повторите вход."));
       } catch (error) {
         if (mounted) setErrorText(error instanceof Error ? error.message : t("Не удалось завершить вход."));

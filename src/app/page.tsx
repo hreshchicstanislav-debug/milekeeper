@@ -183,6 +183,7 @@ export default async function Home() {
     const statusResult = calcServiceStatus({
       serviceItem: item,
       latestOdometerMileageKm: estimatedOdometer.lastActualKm,
+      latestOdometerAt: estimatedOdometer.lastActualAt,
       estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
       lastEvent,
       dailyKmRate: forecastDailyKmRate,
@@ -345,6 +346,7 @@ export default async function Home() {
         <h1>{RU.home.title}</h1>
       </header>
       <HomeContentClient>
+        <Notifications />
         {gettingStartedStep && <HomeGettingStarted step={gettingStartedStep} />}
         <div className="mileage-card">
           <div className="mileage-label">
@@ -414,7 +416,6 @@ export default async function Home() {
             predictionHintText={RU.home.predictionHint[confidence]}
           />
         )}
-        <Notifications />
       </HomeContentClient>
     </>
   );

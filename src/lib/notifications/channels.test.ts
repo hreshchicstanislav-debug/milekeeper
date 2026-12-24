@@ -89,3 +89,16 @@ it('disables background delivery by default and blocks Preview', async () => {
   expect((await cron(request())).status).toBe(403);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('combines verification with the regular odometer reminder in one message', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true }));
+  const result = await deliver('user', { id: 'tg', chat: 1 }, [
+    { ...notice, stage: 'verify', path: '/?mileage=1', text: 'Filter · Update odometer' },
+    { ...notice, stage: 'reading', path: '/?mileage=1', text: 'Update odometer' },
+  ]);
+  expect(result.state).toBe('sent');
+  expect(fetch).toHaveBeenCalledOnce();
+  const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(payload.text.match(/Update odometer/g)).toHaveLength(1);
+  expect(payload.reply_markup.inline_keyboard[0][0].url).toBe('https://milekeeper.vercel.app/?mileage=1');
+});

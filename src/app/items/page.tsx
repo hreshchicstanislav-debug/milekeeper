@@ -61,6 +61,7 @@ export default async function ItemsPage() {
     const statusResult = calcServiceStatus({
       serviceItem: item,
       latestOdometerMileageKm: estimatedOdometer.lastActualKm,
+      latestOdometerAt: estimatedOdometer.lastActualAt,
       estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
       lastEvent,
       dailyKmRate: forecastDailyKmRate,

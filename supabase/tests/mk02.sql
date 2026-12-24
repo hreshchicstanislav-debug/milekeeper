@@ -13,12 +13,12 @@ begin
  args=jsonb_build_object('id',gen_random_uuid(),'interval_km',10000,'interval_months',60,'interval_extra_days',0,
     'interval_days',1800,'notify_before_days',7,'measurement_mode','calendar','title','Fictional');
  begin
-  perform public.mk_create_cycle(args,'{"mileageKm":-1,"occurredAt":"2026-01-01"}');
+  perform public.mk_create_cycle(args,'{"mileageKm":-1,"occurredAt":"2025-12-31"}');
   raise check_violation;
  exception when raise_exception then null; end;
  if exists(select from public.service_items where title='Fictional') then raise exception 'partial write'; end if;
- first=public.mk_create_cycle(args,'{"mileageKm":990,"occurredAt":"2026-01-01","mileageSource":"estimated"}');
- again=public.mk_create_cycle(args,'{"mileageKm":990,"occurredAt":"2026-01-01"}');
+ first=public.mk_create_cycle(args,'{"mileageKm":990,"occurredAt":"2025-12-31","mileageSource":"estimated"}');
+ again=public.mk_create_cycle(args,'{"mileageKm":990,"occurredAt":"2025-12-31"}');
  if again.id<>first.id or (select count(*) from public.service_events where service_item_id=first.id)<>1 then raise exception 'duplicate'; end if;
  update public.service_events set mileage_km=995, note='edit' where service_item_id=first.id;
  delete from public.service_events where service_item_id=first.id and note='edit';

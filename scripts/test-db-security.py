@@ -28,7 +28,7 @@ def postgres_bin():
     ])
     for candidate in candidates:
         if candidate and all((Path(candidate) / command).is_file()
-                             for command in ['initdb', 'pg_ctl', 'psql']):
+                             for command in ['initdb', 'pg_ctl', 'psql', 'postgres']):
             return Path(candidate)
     raise SystemExit('PostgreSQL binaries unavailable: set PG_BIN. Tests NOT run.')
 
@@ -81,6 +81,7 @@ def main():
             run(psql + ['-f', str(ROOT / 'supabase/tests/database_security.sql')])
 
             run(psql + ['-f', str(ROOT / 'supabase/tests/mk02.sql')])
+            run(psql + ['-f', str(ROOT / 'supabase/tests/mk03.sql')])
             run(psql + ['-c','CREATE DATABASE mk_clean;'])
             clean = psql.copy()
             clean[clean.index('-d') + 1] = 'mk_clean'
