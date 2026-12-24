@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](../mk-implementation-02/14-final-report.md).
+
 # Mileage & Forecast Calculations — TO-BE (MVP)
 
 **Date**: 2026-01-14  

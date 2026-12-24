@@ -2,6 +2,8 @@
 
 [English](README.md) · [Русский](README.ru.md)
 
+[MK-IMPLEMENTATION-02](docs/mk-implementation-02/14-final-report.md) · Production notifications require server credentials. Preview runs the demo only.
+
 MileKeeper keeps a car's maintenance on schedule. You record odometer readings and replacements; the app tracks every maintenance item against its mileage or calendar interval, estimates the current mileage between readings and forecasts when each service will be due.
 
 **Try the demo — no sign-up, fictional data:** [English](https://milekeeper.vercel.app/en/demo) · [Russian](https://milekeeper.vercel.app/demo)<br>
@@ -17,7 +19,7 @@ A personal project built with AI coding agents. I defined the tasks, designed th
 
 ## The problem
 
-Maintenance intervals come in two kinds: "every 10,000 km" and "every 2 years". Calendar dates are easy to track, mileage is not: odometer readings are sparse, so drivers either keep spreadsheets or miss services. MileKeeper keeps both kinds of intervals in one place and turns occasional readings into a forecast: at your recent driving pace, when will the next 10,000 km run out?
+Choose mileage, a calendar interval, or whichever comes first. Record the replacement together with the item or add it later. Telegram and Web Push reminders are opt-in.
 
 ## Features
 
@@ -59,14 +61,14 @@ flowchart LR
 | --- | --- |
 | Application | Next.js 16 (App Router, Server Actions, middleware), React 19, TypeScript |
 | Data and sign-in | Supabase PostgreSQL, Supabase Auth with Google OAuth |
-| Access control | Row Level Security on every user table. User-facing code queries with the signed-in user's JWT; the service-role key is used only by the keep-alive endpoint |
+| Access control | RLS and the signed-in user’s JWT protect records. Only server handlers for keep-alive and notifications use the service role. |
 | Hosting | Vercel. A daily Vercel Cron call keeps the free-tier Supabase project active |
 | Quality | Vitest, browser regression scripts on Playwright and Chrome, SQL tests on a disposable PostgreSQL, ESLint, GitHub Actions |
 
 ### Engineering decisions
 
 - **Ownership is enforced in the database.** RLS policies check `auth.uid() = user_id` on reads and writes, and a composite foreign key stops a service event from pointing at another user's item. 45 SQL assertions cover anonymous access, cross-user writes and a migration rollback on inconsistent legacy data. [Database security](docs/database-security-stage-1.md)
-- **Facts and forecasts stay separate.** Status, driving-pace and odometer-estimate logic lives in pure modules that receive the current time explicitly, so tests can pin any date. The public demo runs the same functions on a fictional snapshot without touching the database. [Calculation spec](docs/calculations/mileage-and-forecast-to-be.md)
+- **Facts and forecasts stay separate.** Status, driving-pace and odometer-estimate logic lives in pure modules that receive the current time explicitly, so tests can pin any date. The public demo runs the same functions on a fictional snapshot without touching the database. [Calculation spec](docs/mk-implementation-02/03-forecast.md)
 - **Sessions survive mobile edge cases.** Server renders validate the access token without refreshing it; the browser SDK session and HttpOnly server cookies are kept in sync through dedicated routes; a recovery flow tells an invalid session from a network failure and keeps unsaved form input. [Mobile session recovery](docs/mobile-auth-recovery-2026-10-12.md)
 - **Security hardening before publishing the code.** Next.js 16.1 → 16.3 closed 38 published framework advisories; developer-only Server Actions are refused on the server outside development; the keep-alive endpoint rejects a missing secret and compares tokens in constant time; the service-role client sits behind a `server-only` boundary. [Report](docs/security-hardening-2026-10-15.md)
 
@@ -143,7 +145,7 @@ npm run dev
 
 Open [localhost:3001/en/demo](http://localhost:3001/en/demo) or [localhost:3001/demo](http://localhost:3001/demo). The placeholders in `.env.example` are enough for the demo, not for signing in.
 
-To sign in locally, create your own Supabase development project with the Google provider, apply [`supabase/migrations`](supabase/migrations) in filename order and put that project's URL and publishable (anon) key into the four `*_SUPABASE_*` variables of `.env.local`. Set the Supabase Site URL to `http://localhost:3001` and allow `http://localhost:3001/auth/callback`. Details and caveats: [`supabase/README.md`](supabase/README.md). Never put a service-role or secret key into a `NEXT_PUBLIC_*` variable; `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` are needed only for the keep-alive endpoint and can stay empty.
+To sign in locally, create your own Supabase development project with the Google provider, apply [`supabase/migrations`](supabase/migrations) in filename order and put that project's URL and publishable (anon) key into the four `*_SUPABASE_*` variables of `.env.local`. Set the Supabase Site URL to `http://localhost:3001` and allow `http://localhost:3001/auth/callback`. Details and caveats: [`supabase/README.md`](supabase/README.md). Never put a service-role or secret key into a `NEXT_PUBLIC_*` variable.
 
 ### Checks
 

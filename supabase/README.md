@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](../docs/mk-implementation-02/14-final-report.md).
+
 # Supabase database / База данных Supabase
 
 [English overview](../README.md) · [Описание на русском](../README.ru.md) · [Documentation / Документация](../docs/README.md)

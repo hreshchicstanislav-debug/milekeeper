@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](mk-implementation-02/14-final-report.md).
+
 > **Исторический документ / Historical reference.** Описывает раннюю версию или диагностику, а не текущее состояние. Актуальные возможности, авторизация, окружение и запуск: [README на русском](../README.ru.md) · [English README](../README.md).
 > Describes an earlier implementation or investigation, not the current application. Use the linked README for current features, authentication, environment and setup.
 

@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](mk-implementation-02/14-final-report.md).
+
 # Elements Status UI v1 — Audit & Specification
 
 ## Current logic: avgKmPerDay
