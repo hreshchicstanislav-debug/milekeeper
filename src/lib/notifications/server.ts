@@ -47,8 +47,16 @@ export function validEndpoint(value: string) {
 }
 
 export async function deliver(user: string, target: Target, group: Notice[]) {
-  const body = group.map((n) => n.text.slice(0, 160)).join('\n');
-  const path = group.length === 1 ? group[0].path : group[0].path.startsWith('/en') ? '/en' : '/';
+  const combined = group.some((n) => n.stage === 'verify');
+  const body = group
+    .filter((n) => !combined || n.stage !== 'reading')
+    .map((n) => n.text.slice(0, 160))
+    .join('\n');
+  const path = group.every((n) => n.path === group[0].path)
+    ? group[0].path
+    : group[0].path.startsWith('/en')
+      ? '/en'
+      : '/';
   let status = 0,
     delay = 900;
   try {
@@ -77,10 +85,13 @@ export async function deliver(user: string, target: Target, group: Notice[]) {
           }),
         },
       );
-      const result = await response.json();
-      if (response.ok && result.ok) return { state: 'sent' };
-      status = result.error_code || response.status;
-      delay = Math.max(delay, Number(result.parameters?.retry_after) || 0);
+      status = response.status;
+      const result = await response.json().catch(() => null);
+      if (!result && response.ok) return { state: 'unknown' };
+      if (response.ok && result?.ok === true) return { state: 'sent' };
+      if (response.ok && !result?.error_code) return { state: 'unknown' };
+      status = result?.error_code || response.status;
+      delay = Math.max(delay, Number(result?.parameters?.retry_after) || 0);
     } else if (target.device && validEndpoint(target.device.endpoint)) {
       await sendNotification(target.device, JSON.stringify({ body, path }), {
         TTL: 3600,

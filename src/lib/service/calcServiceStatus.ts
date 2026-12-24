@@ -32,6 +32,10 @@ export interface ServiceStatusResult {
   calendarSpan?: number;
   today?: number;
   projectedDue?: boolean;
+  approximateLimit?: boolean;
+  estimatedRemaining?: boolean;
+  measuredRemainingKm?: number | null;
+  needsReading?: boolean;
   // Raw values for sorting (both criteria)
   remainingKm: number | null;
   remainingDays: number | null; // Semantic: calendar days for 'calendar' mode, predicted days for 'km' mode
@@ -42,6 +46,8 @@ export interface ServiceStatusResult {
 interface CalcInput {
   serviceItem: ServiceItem;
   latestOdometerMileageKm: number | null;
+  latestOdometerAt?: string | null;
+
   lastEvent: ServiceEvent | null;
   dailyKmRate?: number | null; // TO-BE: avgKmPerDay (nullable => insufficient data)
   estimatedKm?: number | null;
@@ -89,16 +95,35 @@ export function calcServiceStatus(input: CalcInput): ServiceStatusResult {
   const time =
     item.interval_days || item.interval_months ? metric('time', (end - today) / DAY_MS, end) : null;
   const limit = lastEvent.mileage_km + (item.interval_km ?? 0);
-  const km = item.interval_km && actual !== null ? metric('km', limit - actual, limit) : null;
-  if (!time && !km) return unknown;
-  const projectedDue = !!km && km.remainingValue > 0 && estimatedKm != null && estimatedKm >= limit;
+  const approximateLimit = ['estimated', 'interpolated'].includes(lastEvent.mileage_source ?? '');
+  const measured =
+    actual !== null &&
+    actual >= lastEvent.mileage_km &&
+    (!input.latestOdometerAt || Date.parse(input.latestOdometerAt) >= Date.parse(lastEvent.occurred_at))
+      ? actual
+      : null;
+  const estimate =
+    estimatedKm != null &&
+    estimatedKm >= lastEvent.mileage_km &&
+    rate != null &&
+    rate > 0 &&
+    estimatedKm !== actual
+      ? estimatedKm
+      : null;
+  const basis = measured ?? estimate;
+  const km = item.interval_km && basis !== null ? metric('km', limit - basis, limit) : null;
+  const needsReading = !!item.interval_km && !km;
+  if (!time && !km)
+    return { ...unknown, needsReading, approximateLimit, why: 'Обновите пробег для уточнения' };
+  const projectedDue =
+    !!km && (measured === null || measured < limit) && estimatedKm != null && estimatedKm >= limit;
   const eta =
     km && rate && rate > 0 && Number.isFinite(rate)
-      ? Math.ceil((limit - Math.max(actual!, estimatedKm ?? actual!)) / rate)
+      ? Math.ceil((limit - Math.max(basis!, estimatedKm ?? basis!)) / rate)
       : null;
   const predicted = projectedDue ? null : eta;
-  const overdue = (km && km.remainingValue < 0) || (time && time.remainingValue < 0);
-  const dueNow = !overdue && (km?.remainingValue === 0 || time?.remainingValue === 0);
+  const overdue = (km && measured !== null && km.remainingValue < 0) || (time && time.remainingValue < 0);
+  const dueNow = !overdue && ((measured !== null && km?.remainingValue === 0) || time?.remainingValue === 0);
   const soon =
     projectedDue ||
     (km && item.notify_before_km != null && km.remainingValue <= item.notify_before_km) ||
@@ -109,7 +134,7 @@ export function calcServiceStatus(input: CalcInput): ServiceStatusResult {
   const byKm =
     km &&
     (!time ||
-      km.remainingValue < 0 ||
+      (measured !== null && km.remainingValue < 0) ||
       (time.remainingValue > 0 &&
         (km.remainingValue === 0 || projectedDue || (eta !== null && eta < time.remainingValue))));
   const primary = (byKm ? km : time)!;
@@ -121,17 +146,25 @@ export function calcServiceStatus(input: CalcInput): ServiceStatusResult {
     Math.abs(km?.remainingValue ?? 0)
       .toLocaleString('ru-RU')
       .replace(/\s/g, ' ') + ' км';
-  const why = dueNow
-    ? 'Пора менять'
-    : byKm
-      ? (overdue ? 'Просрочено на ' : 'Осталось ') + distance
-      : formatServiceTimeFromSignedDays(remainingDays!, today);
+  const estimatedRemaining = !!km && measured === null;
+  const why =
+    projectedDue && byKm
+      ? 'Обновите пробег для уточнения'
+      : dueNow
+        ? 'Пора менять'
+        : byKm
+          ? (overdue ? 'Просрочено на ' : 'Осталось ') + distance
+          : formatServiceTimeFromSignedDays(remainingDays!, today);
   return {
     status,
     limitingFactor: primary.kind,
     primary,
     secondary: secondary ?? undefined,
-    why,
+    why: byKm && (estimatedRemaining || approximateLimit) && !projectedDue ? '≈ ' + why : why,
+    approximateLimit,
+    estimatedRemaining,
+    needsReading,
+    measuredRemainingKm: measured !== null && km ? limit - measured : null,
     dueNow,
     today,
     calendarSpan: (end - start) / DAY_MS,

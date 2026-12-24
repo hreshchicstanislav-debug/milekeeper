@@ -5,6 +5,7 @@ export const EN = {
   'Пора менять':'Service due', 'Добавьте пробег':'Add an odometer reading',
   'Укажите последнюю замену':'Record the last replacement',
   'Обновите пробег для уточнения':'Update the odometer to refine the forecast',
+  'Новый замер уточнит прогноз. Средний пробег учитывает и прошлые поездки.':'This reading updates the forecast. Past trips still count toward the average.',
   'Пробег не изменился':'Mileage unchanged',
   'По пробегу или времени':'Mileage or time', 'Пересчитать':'Recalculate',
   'Напомнить за (км)':'Warn before (km)', 'Уведомления':'Notifications',

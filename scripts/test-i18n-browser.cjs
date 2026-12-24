@@ -496,11 +496,14 @@ let browser, dev, fixture;
         await page.getByRole('heading', { name: labels.signIn, exact: true }).waitFor();
         for (const route of [prefix || '/', prefix + '/items', prefix + '/history', prefix + '/items/' + fixture.id]) {
             await page.goto('http://localhost:3101' + route);
-            await page.waitForURL('**' + prefix + '/login');
+            const suffix = route === (prefix || '/') ? '' : '?next=' + encodeURIComponent(route);
+            await page.waitForURL(url => url.pathname === prefix + '/login' && url.search === suffix);
             await page.getByRole('heading', { name: labels.signIn, exact: true }).waitFor();
         }
         await page.getByRole('button', { name: labels.google, exact: true }).click();
-        await page.waitForURL('http://localhost:3101' + (prefix || '/'));
+        await page.waitForURL('http://localhost:3101' + prefix + '/items/' + fixture.id);
+        await page.getByRole('button', {name: labels.calc, exact: true}).waitFor();
+        await page.goto('http://localhost:3101' + (prefix || '/'));
         await page.getByRole('heading', { name: labels.home, exact: true }).waitFor();
         console.log('PASS ' + locale.toUpperCase() + ' direct routes, mobile layouts, form errors, dialogs, anonymous guards and mocked OAuth/logout');
     }

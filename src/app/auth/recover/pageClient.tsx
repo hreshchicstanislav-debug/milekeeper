@@ -12,6 +12,7 @@ export default function RecoveryClient() {
   const router = useRouter();
   const params = useSearchParams();
   const destination = recoveryPath(params.get('next'), locale);
+  const returnQuery = destination === '/' || destination === '/en' ? '' : 'next=' + encodeURIComponent(destination);
   const [state, setState] = useState<BrowserAuthState>({ phase: 'unknown' });
   useEffect(() => {
     const manager = getBrowserSession();
@@ -29,7 +30,7 @@ export default function RecoveryClient() {
       if (next.phase === 'authed' && next.cookiesVerified) {
         navigate(destination);
       } else if (next.sessionMissing) {
-        navigate(localizedPath('/login', localeFromPath(destination)));
+        navigate(localizedPath('/login', localeFromPath(destination)) + (returnQuery ? '?' + returnQuery : ''));
       }
     });
     // One shared flight, including StrictMode. No automatic retry effect.
@@ -39,7 +40,7 @@ export default function RecoveryClient() {
       if (ok) navigate(destination);
     });
     return () => { active = false; unsubscribe(); };
-  }, [destination, router]);
+  }, [destination, returnQuery, router]);
   const busy = state.phase === 'unknown' || state.phase === 'syncing' || state.phase === 'authed';
   return <div style={{ padding: 'var(--sp-5, 1.5rem)' }}>
     <h1>{t('Восстанавливаем сессию…')}</h1>
@@ -47,7 +48,7 @@ export default function RecoveryClient() {
       <p role="alert">{state.message ? errorMessageText(state.message) : t('Сессия входа отсутствует. Повторите вход.')}</p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1rem' }}>
         <button className="btn-secondary" type="button" onClick={() => void getBrowserSession().synchronize(true)}>{t('Повторить')}</button>
-        <a className="btn-primary" style={{ textDecoration: 'none' }} href={`${path('/login')}?reauth=1`}>{t('Войти через Google')}</a>
+        <a className="btn-primary" style={{ textDecoration: 'none' }} href={`${path('/login')}?reauth=1${returnQuery ? '&' + returnQuery : ''}`}>{t('Войти через Google')}</a>
       </div>
     </>}
   </div>;

@@ -252,6 +252,7 @@ export default function AddServiceEventForm({
     setError(null);
     setIsSubmitting(true);
 
+    if (estimate.conflict) { setIsSubmitting(false); return; }
     const mileage = parseMileageInput(mileageKm);
     
     if (mileage === null || mileage <= 0) {
@@ -365,7 +366,7 @@ export default function AddServiceEventForm({
               className="mileage-input"
               aria-describedby={defaultMileage ? 'serviceEventLastReading' : undefined}
             />
-            <div className="form-field-hint">{estimate.label} · <button type="button" className="toggle-button" onClick={()=>setMileageKm(null)}>{t('Пересчитать')}</button></div>
+            <div className="form-field-hint">{estimate.conflict && <span role="alert">{estimate.conflict}<br /></span>}{estimate.label} · <button type="button" className="toggle-button" onClick={()=>setMileageKm(null)}>{t('Пересчитать')}</button></div>
             {defaultMileage ? (
               <p id="serviceEventLastReading" className="form-field-hint" data-testid="service-event-last-reading">
                 {RU.items.serviceEvent.lastReading.replace('{value}', formatNumber(defaultMileage))}

@@ -18,7 +18,12 @@ export const defaults = {
 };
 export type Preferences = typeof defaults;
 export type Notice = { cycle: string; stage: string; slot: string; text: string; path: string };
-export type Receipt = Pick<Notice, 'cycle' | 'stage' | 'slot'> & { state: string; updated_at: string };
+export type Receipt = Pick<Notice, 'cycle' | 'stage' | 'slot'> & {
+  state: string;
+  updated_at: string;
+  attempts?: number;
+  retry_at?: string | null;
+};
 export function localTime(now: Date, zone: string) {
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
@@ -35,30 +40,65 @@ export function plan(
   events: ServiceEvent[],
   history: Receipt[],
 ) {
-  if (localTime(now, p.zone) < p.send_at.slice(0, 5)) return [];
-  const day = civilDay(now, p.zone);
+  const clock = localTime(now, p.zone);
+  const scheduled = p.send_at.slice(0, 5);
+  const previous = clock < scheduled;
+  const day = civilDay(now, p.zone) - (previous ? DAY_MS : 0);
+  const slotDate = new Date(day).toISOString().slice(0, 10);
+  // The first ticks after midnight can serve a missed end-of-day slot.
+  // Outside this grace period only old, explicitly rejected work may run early.
+  const retryOnly = previous && !(scheduled >= '23:50' && clock <= '00:10');
+  if (retryOnly && !history.some((h) => h.state === 'retry' && h.slot === slotDate)) return [];
   const notices: Notice[] = [];
   const en = p.locale === 'en';
   function add(cycle: string, stage: string, text: string, path: string, repeat?: number) {
     const prior = history
-      .filter(
-        (h) =>
-          h.cycle === cycle &&
-          (h.stage === stage || (stage === 'late' && h.stage === 'due')) &&
-          !['cancelled', 'retry'].includes(h.state),
+      .filter((h) => h.cycle === cycle && h.state !== 'cancelled')
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const same = prior.find((h) => h.stage === stage);
+    if (
+      prior.some((h) => ['retry', 'failed'].includes(h.state) && h.retry_at && Date.parse(h.retry_at) > +now)
+    )
+      return;
+    const sent = prior.find(
+      (h) => h.state === 'sent' && (h.stage === stage || (stage === 'late' && h.stage === 'due')),
+    );
+    // A late acceptance of an old retry starts a new cooldown, even if its slot is weeks old.
+    if (sent && (!repeat || day - civilDay(new Date(sent.updated_at), p.zone) < repeat * DAY_MS)) return;
+    if (same?.state === 'sending' || same?.state === 'unknown') return;
+    if (same?.state === 'failed' && (!same.retry_at || same.slot >= slotDate)) return;
+
+    if (retryOnly && !(same?.state === 'retry' && same.slot === slotDate)) return;
+    if (
+      history.some(
+        (h) => h.cycle === cycle && h.stage === stage && h.slot === slotDate && h.state === 'cancelled',
       )
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-    if (prior && (!repeat || day - civilDay(new Date(prior.updated_at), p.zone) < repeat * DAY_MS)) return;
-    const slot =
-      history.find((h) => h.cycle === cycle && h.stage === stage && h.state === 'retry')?.slot ??
-      new Date(day).toISOString().slice(0, 10);
+    )
+      return;
+    const slot = same?.state === 'retry' ? same.slot : slotDate;
     notices.push({ cycle, stage, text, path: en ? '/en' + path : path, slot });
   }
   const actual = readings
     .filter((r) => Date.parse(r.occurred_at) <= +now)
     .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))[0];
-  const rate = calculateDailyMileageRateToBe(readings, now);
-  const odo = computeEstimatedOdometer(actual ?? null, rate.dailyRate, now, p.zone);
+  // Never evaluate tomorrow's mileage threshold in yesterday's slot.
+  const forecastAt = previous
+    ? new Date(
+        +now -
+          ((Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))) * 60000 +
+            now.getUTCSeconds() * 1000 +
+            now.getUTCMilliseconds() +
+            1),
+      )
+    : now;
+  const newerReading = !!actual && Date.parse(actual.occurred_at) > +forecastAt;
+  const rate = calculateDailyMileageRateToBe(readings, forecastAt);
+  const odo = computeEstimatedOdometer(
+    newerReading ? null : (actual ?? null),
+    rate.dailyRate,
+    forecastAt,
+    p.zone,
+  );
   const latest = new Map<string, ServiceEvent>();
   for (const e of events) {
     const previous = latest.get(e.service_item_id);
@@ -72,19 +112,29 @@ export function plan(
   }
   for (const item of items) {
     const lastEvent = latest.get(item.id);
-    if (!lastEvent || !item.is_active) continue;
+    if (!lastEvent || !item.is_active || Date.parse(lastEvent.occurred_at) > +forecastAt) continue;
     const result = calcServiceStatus({
       serviceItem: item,
       latestOdometerMileageKm: odo.lastActualKm,
+      latestOdometerAt: odo.lastActualAt,
       estimatedKm: odo.estimatedKm,
       lastEvent,
       dailyKmRate: rate.dailyRate,
-      now,
+      now: forecastAt,
       timeZone: p.zone,
     });
     const stage =
-      result.status === 'OVERDUE' ? 'late' : result.dueNow ? 'due' : result.status === 'SOON' ? 'soon' : null;
-    if (!stage || (stage === 'soon' && !p.warn) || (stage === 'due' && !p.due)) continue;
+      result.status === 'OVERDUE'
+        ? 'late'
+        : result.dueNow
+          ? 'due'
+          : result.projectedDue
+            ? 'verify'
+            : result.status === 'SOON'
+              ? 'soon'
+              : null;
+    if (!stage || (stage === 'soon' && !p.warn) || ((stage === 'due' || stage === 'verify') && !p.due))
+      continue;
     const vm = buildServiceItemStatusVM(item, result, {
       ...item,
       dailyKmRate: rate.dailyRate,
@@ -95,11 +145,11 @@ export function plan(
       item.id + '/' + lastEvent.id + '/' + Date.parse(lastEvent.occurred_at) + '/' + lastEvent.mileage_km,
       stage,
       item.title.slice(0, 100) + ' · ' + translateSystem(p.locale, vm.statusText),
-      '/items/' + item.id,
+      stage === 'verify' ? '/?mileage=1' : '/items/' + item.id,
       stage === 'late' ? p.overdue_days : undefined,
     );
   }
-  if (actual) {
+  if (actual && !newerReading) {
     const age = (day - civilDay(new Date(actual.occurred_at), p.zone)) / DAY_MS;
     if (age >= p.mileage_days)
       add(

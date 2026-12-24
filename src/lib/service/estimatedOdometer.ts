@@ -14,9 +14,8 @@
  * Значение считается «на чтение» и никогда не записывается в БД.
  */
 
-import {civilDay, DAY_MS} from '../time/calendar';
+import { DAY_MS } from '../time/calendar';
 import type { OdometerEntry } from '../db/types';
-import { toLocalDayKey, fromLocalDayKey } from './dailyMileageRateToBe';
 
 export interface EstimatedOdometerResult {
   timeZone?: string;
@@ -26,7 +25,7 @@ export interface EstimatedOdometerResult {
   lastActualKm: number | null;
   /** occurred_at последнего фактического замера (ISO), null если замеров нет */
   lastActualAt: string | null;
-  /** Целые локальные календарные дни от даты замера до `now`, всегда >= 0 */
+  /** Фактически прошедшие сутки, включая доли от даты замера до `now`, всегда >= 0 */
   elapsedDays: number;
   /** Дневной темп, фактически использованный для оценки (null — оценка не применялась) */
   dailyRate: number | null;
@@ -42,16 +41,6 @@ const EMPTY_RESULT: EstimatedOdometerResult = {
   dailyRate: null,
   isEstimated: false,
 };
-
-/**
- * Разница в целых локальных календарных днях между двумя моментами времени.
- * Использует те же day-key правила, что и расчёт среднего пробега.
- */
-function diffLocalCalendarDays(from: Date, to: Date): number {
-  const a = fromLocalDayKey(toLocalDayKey(from)).getTime();
-  const b = fromLocalDayKey(toLocalDayKey(to)).getTime();
-  return Math.round((b - a) / (1000 * 60 * 60 * 24));
-}
 
 /**
  * Вычислить расчётный текущий пробег.
@@ -70,10 +59,11 @@ function diffLocalCalendarDays(from: Date, to: Date): number {
 export function computeEstimatedOdometer(
   lastActualEntry: OdometerEntry | null,
   dailyRate: number | null,
-  now: Date, timeZone?: string
+  now: Date,
+  timeZone?: string,
 ): EstimatedOdometerResult {
   if (!lastActualEntry) {
-    return {...EMPTY_RESULT,timeZone};
+    return { ...EMPTY_RESULT, timeZone };
   }
 
   const lastActualKm = lastActualEntry.mileage_km;
@@ -81,15 +71,14 @@ export function computeEstimatedOdometer(
   const occurredAt = new Date(lastActualAt);
 
   const elapsedDays =
-    isNaN(occurredAt.getTime()) || isNaN(now.getTime())
-      ? 0
-      : Math.max(0,timeZone ? (civilDay(now,timeZone)-civilDay(occurredAt,timeZone))/DAY_MS : diffLocalCalendarDays(occurredAt, now));
+    isNaN(occurredAt.getTime()) || isNaN(now.getTime()) ? 0 : Math.max(0, (+now - +occurredAt) / DAY_MS);
 
   const hasValidRate = dailyRate !== null && Number.isFinite(dailyRate) && dailyRate > 0;
 
   if (!hasValidRate || elapsedDays === 0 || elapsedDays > 60) {
     return {
-      timeZone,estimatedKm: lastActualKm,
+      timeZone,
+      estimatedKm: lastActualKm,
       lastActualKm,
       lastActualAt,
       elapsedDays,
@@ -102,7 +91,8 @@ export function computeEstimatedOdometer(
   const estimatedKm = Math.max(lastActualKm, Math.round(lastActualKm + elapsedDays * dailyRate));
 
   return {
-    timeZone,estimatedKm,
+    timeZone,
+    estimatedKm,
     lastActualKm,
     lastActualAt,
     elapsedDays,

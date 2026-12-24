@@ -76,7 +76,7 @@ SELECT security_test.assert((SELECT count(*) = 1 FROM public.service_events),
 INSERT INTO public.service_events (id, user_id, service_item_id, occurred_at, mileage_km)
 VALUES ('30000000-0000-0000-0000-000000000003',
         '00000000-0000-0000-0000-000000000001',
-        '20000000-0000-0000-0000-000000000001', now(), 950);
+        '20000000-0000-0000-0000-000000000001', now(), 1000);
 SELECT security_test.assert((SELECT count(*) = 2 FROM public.service_events),
   'user A can add own replacement');
 UPDATE public.service_events SET note = 'Updated own event'
@@ -87,7 +87,7 @@ SELECT security_test.assert((SELECT note = 'Updated own event' FROM public.servi
 SELECT security_test.expect_error($sql$
   INSERT INTO public.service_events (user_id, service_item_id, occurred_at, mileage_km)
   VALUES ('00000000-0000-0000-0000-000000000001',
-          '20000000-0000-0000-0000-000000000002', now(), 900)
+          '20000000-0000-0000-0000-000000000002', now(), 1000)
 $sql$, '23503', 'user A cannot attach new event to user B item');
 SELECT security_test.expect_error($sql$
   UPDATE public.service_events SET service_item_id = '20000000-0000-0000-0000-000000000002'
@@ -100,7 +100,7 @@ $sql$, '42501', 'user A cannot reassign event ownership');
 SELECT security_test.expect_error($sql$
   INSERT INTO public.service_events (user_id, service_item_id, occurred_at, mileage_km)
   VALUES ('00000000-0000-0000-0000-000000000002',
-          '20000000-0000-0000-0000-000000000002', now(), 900)
+          '20000000-0000-0000-0000-000000000002', now(), 1000)
 $sql$, '42501', 'user A cannot create an event as user B');
 WITH changed AS (DELETE FROM public.service_items
   WHERE id = '20000000-0000-0000-0000-000000000002' RETURNING *)
@@ -117,13 +117,13 @@ VALUES ('00000000-0000-0000-0000-000000000002', now(), 500);
 INSERT INTO public.service_events (id, user_id, service_item_id, occurred_at, mileage_km)
 VALUES ('30000000-0000-0000-0000-000000000002',
         '00000000-0000-0000-0000-000000000002',
-        '20000000-0000-0000-0000-000000000002', now(), 400);
+        '20000000-0000-0000-0000-000000000002', now(), 500);
 SELECT security_test.assert((SELECT count(*) = 1 FROM public.service_events),
   'user B can create own first replacement');
 SELECT security_test.expect_error($sql$
   INSERT INTO public.service_events (user_id, service_item_id, occurred_at, mileage_km)
   VALUES ('00000000-0000-0000-0000-000000000002',
-          '20000000-0000-0000-0000-000000000001', now(), 400)
+          '20000000-0000-0000-0000-000000000001', now(), 500)
 $sql$, '23503', 'user B cannot attach event to user A item');
 WITH changed AS (UPDATE public.service_events SET note = 'Attacker'
   WHERE id = '30000000-0000-0000-0000-000000000001' RETURNING *)
@@ -141,7 +141,7 @@ SELECT security_test.assert((SELECT count(*) = 1 FROM public.keep_alive_pings),
 SELECT security_test.expect_error($sql$
   INSERT INTO public.service_events (user_id, service_item_id, occurred_at, mileage_km)
   VALUES ('00000000-0000-0000-0000-000000000001',
-          '20000000-0000-0000-0000-000000000002', now(), 900)
+          '20000000-0000-0000-0000-000000000002', now(), 1000)
 $sql$, '23503', 'ownership FK enforced even with RLS bypass');
 SELECT security_test.expect_error($sql$
   UPDATE public.service_events SET user_id = '00000000-0000-0000-0000-000000000002'

@@ -31,7 +31,7 @@ function odometerEntry(occurredAt: Date, mileageKm: number): OdometerEntry {
   };
 }
 
-const lastActualEntry = odometerEntry(new Date(2026, 2, 1, 9, 0, 0), LAST_ACTUAL_KM);
+const lastActualEntry = odometerEntry(new Date(2026, 2, 1, 12, 0, 0), LAST_ACTUAL_KM);
 
 // km-mode item: replaced at 460 000 km, interval 10 000 km => due at 470 000 km
 const kmItem: ServiceItem = {
@@ -143,7 +143,7 @@ describe('manual input calibrates the forecast instead of driving it', () => {
 
     // ...but the real odometer shows 468 000 (lower than predicted, still above the last fact)
     const recalibrated = odometerEntry(new Date(2026, 2, 8, 18, 0, 0), 468000);
-    const afterInput = computeEstimatedOdometer(recalibrated, DAILY_RATE, DAY_D_PLUS_7);
+    const afterInput = computeEstimatedOdometer(recalibrated, DAILY_RATE, new Date(recalibrated.occurred_at));
 
     expect(afterInput.elapsedDays).toBe(0);
     expect(afterInput.estimatedKm).toBe(468000); // position corrects instantly
@@ -160,8 +160,8 @@ describe('manual input calibrates the forecast instead of driving it', () => {
     const recalibrated = odometerEntry(new Date(2026, 2, 8, 18, 0, 0), 468000);
     const nextDay = computeEstimatedOdometer(recalibrated, DAILY_RATE, new Date(2026, 2, 9, 8, 0, 0));
 
-    expect(nextDay.elapsedDays).toBe(1);
-    expect(nextDay.estimatedKm).toBe(468040);
+    expect(nextDay.elapsedDays).toBe(14/24);
+    expect(nextDay.estimatedKm).toBe(468023);
     expect(nextDay.isEstimated).toBe(true);
   });
 });

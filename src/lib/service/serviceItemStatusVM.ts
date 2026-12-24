@@ -128,12 +128,15 @@ export function buildServiceItemStatusVM(
 
   const parts = [statusResult.why];
   if (isKm && !statusResult.dueNow && statusResult.status !== 'OVERDUE') {
-    if (statusResult.projectedDue || context.stale) parts.unshift('Обновите пробег для уточнения');
+    if (statusResult.projectedDue || context.stale) {
+      if (!parts.includes('Обновите пробег для уточнения')) parts.unshift('Обновите пробег для уточнения');
+    }
     else if (daysToReplace && daysToReplace > 0)
       parts.unshift('≈ ' + formatServiceTimeFromSignedDays(daysToReplace,statusResult.today));
   } else if (!isKm && statusResult.remainingKm != null && statusResult.remainingKm > 0) {
-    parts.push('Осталось ' + statusResult.remainingKm.toLocaleString('ru-RU').replace(/\s/g,' ') + ' км');
+    parts.push((statusResult.approximateLimit || statusResult.estimatedRemaining ? '≈ ' : '') + 'Осталось ' + statusResult.remainingKm.toLocaleString('ru-RU').replace(/\s/g,' ') + ' км');
   }
+  if (statusResult.needsReading && statusResult.status !== 'UNKNOWN') parts.push('Обновите пробег для уточнения');
   const statusText = parts.join(' · ');
 
   return {

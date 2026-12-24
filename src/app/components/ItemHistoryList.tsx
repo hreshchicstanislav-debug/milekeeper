@@ -1,5 +1,7 @@
 'use client';
 
+import { listOdometerEntries } from '@/lib/actions/odometerActions';
+import { replacementConflict } from '@/lib/service/replacementMileage';
 import { changeReplacement } from '@/lib/actions/serviceActions';
 import { toDateTimeLocalValue } from '@/lib/time/datetimeLocal';
 import { useState, useMemo } from 'react';
@@ -72,18 +74,30 @@ export default function ItemHistoryList({
 }
 
 function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: () => void }) {
-  const { t } = useCopy();
+  const { t, locale } = useCopy();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const initial = toDateTimeLocalValue(new Date(event.occurred_at));
   async function save(form: FormData | null) {
     if (busy || (!form && !confirm(t('Удалить эту замену?')))) return;
     setBusy(true);
-    setError(false);
+    setError('');
     try {
       const date = String(form?.get('at')),
         km = Number(form?.get('km'));
       const untouched = date === initial;
+      if (form && (!untouched || km !== event.mileage_km)) {
+        const conflict = replacementConflict(
+          await listOdometerEntries(),
+          new Date(untouched ? event.occurred_at : date),
+          km,
+          locale,
+        );
+        if (conflict) {
+          setError(conflict);
+          return;
+        }
+      }
       await changeReplacement(
         event.id,
         event.service_item_id,
@@ -99,7 +113,7 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
       );
       changed();
     } catch {
-      setError(true);
+      setError(t('Проверьте данные и повторите попытку'));
     } finally {
       setBusy(false);
     }
@@ -131,7 +145,7 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
         <button className="btn-secondary" type="button" disabled={busy} onClick={() => save(null)}>
           {t('Удалить')}
         </button>
-        {error && <p role="alert">{t('Проверьте данные и повторите попытку')}</p>}
+        {error && <p role="alert">{error}</p>}
       </form>
     </details>
   );

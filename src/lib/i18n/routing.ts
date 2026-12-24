@@ -3,7 +3,7 @@ export const LOCALE_HEADER = 'x-milekeeper-locale';
 export const LOCALE_COOKIE = 'mk_locale';
 export const OAUTH_LOCALE_KEY = 'milekeeper:oauth-locale';
 export function localeFromPath(pathname: string): Locale {
-  return pathname === '/en' || pathname.startsWith('/en/') ? 'en' : 'ru';
+  return pathname === '/en' || pathname.startsWith('/en?') || pathname.startsWith('/en/') ? 'en' : 'ru';
 }
 export function stripLocale(pathname: string): string {
   return localeFromPath(pathname) === 'en' ? pathname.slice(3) || '/' : pathname;

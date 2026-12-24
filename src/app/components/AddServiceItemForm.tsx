@@ -395,6 +395,7 @@ export default function AddServiceItemForm({
     if (months > 1200 || (measurementMode !== 'km' && !months && !intervalDaysParts)) {
       setError(RU.items.intervalDaysRequired); setIsSubmitting(false); return;
     }
+    if (first && replacement.conflict) { setIsSubmitting(false); return; }
     if (first && !parseMileageInput(replacement.value)) {
       setError(RU.items.serviceEvent.errorMileageRequired); setIsSubmitting(false); return;
     }
@@ -706,7 +707,7 @@ export default function AddServiceItemForm({
               value={replacement.date} onChange={e=>replacement.setDate(e.target.value)}/>
             <label>{RU.items.serviceEvent.mileageLabel}<input inputMode="numeric" required className="mileage-input"
               value={formatMileageInput(replacement.value)} onChange={e=>replacement.manual(e.target.value)}/></label>
-            <small>{replacement.label} · <button type="button" className="toggle-button" onClick={()=>replacement.manual(null)}>{t('Пересчитать')}</button></small>
+            <small>{replacement.conflict && <span role="alert">{replacement.conflict}<br /></span>}{replacement.label} · <button type="button" className="toggle-button" onClick={()=>replacement.manual(null)}>{t('Пересчитать')}</button></small>
           </>}
         </div>}
         <div className="form-field">

@@ -1,5 +1,6 @@
 'use client';
 
+import { rememberReturn } from '@/lib/auth/recoveryPath';
 import { saveOAuthLocale } from '@/lib/i18n/routing';
 import { useCopy } from '@/lib/i18n/client';
 
@@ -35,6 +36,7 @@ export default function LoginPageClient() {
       }
 
       saveOAuthLocale(locale);
+      rememberReturn(searchParams.get('next'), locale);
       // redirectTo: prefer current origin to avoid hardcoding domains/ports
       const redirectTo = `${window.location.origin}/auth/callback`;
 

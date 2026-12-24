@@ -1,105 +1,198 @@
 import { createAdminClient } from '@/lib/supabase/adminClient';
-import { live, matches, targets, deliver } from '@/lib/notifications/server';
-import { localTime, plan, type Notice, type Preferences } from '@/lib/notifications/plan';
+import { live, matches, targets, deliver, type Target } from '@/lib/notifications/server';
+import { localTime, plan, type Notice, type Receipt, type Preferences } from '@/lib/notifications/plan';
 
 export const maxDuration = 240;
 type Account = Preferences & { user_id: string };
-async function sendFor(account: Account) {
-  const db = createAdminClient(),
-    user = account.user_id;
-  if (localTime(new Date(), account.zone) < account.send_at.slice(0, 5)) return;
-  for (const target of await targets(user)) {
-    let dueLog: (Pick<Notice, 'cycle' | 'stage' | 'slot'> & { attempts: number })[] = [];
-    async function reload(check = false) {
-      const [prefs, readings, items, events, log] = await Promise.all([
-        db.from('mk_preferences').select('*').eq('user_id', user).single().throwOnError(),
-        db
-          .from('odometer_entries')
-          .select('*')
-          .eq('user_id', user)
-          .order('occurred_at', { ascending: false })
-          .throwOnError(),
-        db.from('service_items').select('*').eq('user_id', user).eq('is_active', true).throwOnError(),
-        db
-          .from('service_events')
-          .select('*')
-          .eq('user_id', user)
-          .order('occurred_at', { ascending: false })
-          .throwOnError(),
-        db
-          .from('mk_delivery')
-          .select('*')
-          .eq('user_id', user)
-          .eq('target', target.id)
-          .order('updated_at', { ascending: false })
-          .throwOnError(),
-      ]);
-      if (!check) dueLog = log.data;
-      return plan(prefs.data, new Date(), readings.data, items.data, events.data, check ? [] : log.data);
-    }
-    const due = await reload();
-    if (!due.length) continue;
-    const group: Notice[] = [];
-    for (const row of due) {
+type Claim = Pick<Notice, 'cycle' | 'stage' | 'slot'> & { attempts: number };
+const counters = () => ({
+  accounts: 0,
+  targets: 0,
+  selected: 0,
+  attempts: 0,
+  accepted: 0,
+  sent: 0,
+  retry: 0,
+  failed: 0,
+  unknown: 0,
+  cancelled: 0,
+  stale: 0,
+  errors: 0,
+});
+type Stats = ReturnType<typeof counters>;
+const same = (a: Claim, b: Pick<Notice, 'cycle' | 'stage' | 'slot'>) =>
+  a.cycle === b.cycle && a.stage === b.stage && a.slot === b.slot;
+
+async function sendFor(user: string, target: Target, stats: Stats) {
+  const db = createAdminClient();
+  async function reload(claims: Claim[] = [], original: Receipt[] = []) {
+    const [prefs, readings, items, events] = await Promise.all([
+      db.from('mk_preferences').select('*').eq('user_id', user).single().throwOnError(),
+      db
+        .from('odometer_entries')
+        .select('*')
+        .eq('user_id', user)
+        .order('occurred_at', { ascending: false })
+        .throwOnError(),
+      db.from('service_items').select('*').eq('user_id', user).eq('is_active', true).throwOnError(),
+      db
+        .from('service_events')
+        .select('*')
+        .eq('user_id', user)
+        .order('occurred_at', { ascending: false })
+        .throwOnError(),
+    ]);
+    const history: Receipt[] = [];
+    // A truncated journal would resurrect old stages. Read past the REST page limit.
+    for (;;) {
       const { data } = await db
-        .rpc('mk_claim', {
-          owner_id: user,
-          dest: target.id,
-          event_key: row.cycle,
-          phase: row.stage,
-          day_key: row.slot,
-        })
-        .throwOnError();
-      if (data) group.push(row);
-      if (group.length === 5) break;
-    }
-    if (!group.length) continue;
-    const finish = async (n: Notice, result: { state: string; retry_at?: string }) => {
-      const prior = dueLog.find((r) => r.cycle === n.cycle && r.stage === n.stage && r.slot === n.slot);
-      if (result.state === 'retry' && (prior?.attempts ?? 0) >= 3) result = { state: 'failed' };
-      await db
         .from('mk_delivery')
-        .update({ ...result, updated_at: new Date().toISOString() })
+        .select('cycle,stage,slot,state,updated_at,retry_at,attempts')
         .eq('user_id', user)
         .eq('target', target.id)
-        .eq('cycle', n.cycle)
-        .eq('stage', n.stage)
-        .eq('slot', n.slot)
-        .eq('state', 'sending')
+        .neq('cycle', 'test')
+        .order('cycle')
+        .order('stage')
+        .order('slot')
+        .range(history.length, history.length + 499)
         .throwOnError();
-    };
-    // Re-read the cycle and channel after claiming. Exclude this worker's own leases.
-    const [current, active] = await Promise.all([reload(true), targets(user)]);
-    const fresh: Notice[] = [];
-    for (const n of group) {
-      const match = current.find((c) => c.stage === n.stage && c.cycle === n.cycle);
-      if (match && active.some((t) => t.id === target.id && t.chat === target.chat))
-        fresh.push({ ...match, slot: n.slot });
-      else await finish(n, { state: 'cancelled' });
+      history.push(...data);
+      if (data.length < 500) break;
     }
-    if (fresh.length) {
-      const result = await deliver(user, target, fresh);
-      await Promise.all(fresh.map((n) => finish(n, result)));
+    // Restore only our own claims to their pre-claim state for eligibility checks.
+    const prior = history.flatMap((h) =>
+      claims.some((c) => same(c, h) && h.state === 'sending')
+        ? original.filter((o) => claims.some((c) => same(c, o) && same(c, h)))
+        : [h],
+    );
+    const now = new Date();
+    const due = plan(prefs.data, now, readings.data, items.data, events.data, prior);
+    // Retire old retries after a change between ticks. Do not cancel on a time gate or backoff.
+    if (!claims.length && localTime(now, prefs.data.zone) >= prefs.data.send_at.slice(0, 5)) {
+      const pending = history.filter((h) => h.state === 'retry');
+      if (pending.length) {
+        const current = plan(prefs.data, now, readings.data, items.data, events.data, []);
+        for (const h of pending) {
+          if (current.some((n) => n.cycle === h.cycle && n.stage === h.stage)) continue;
+          const { count } = await db
+            .from('mk_delivery')
+            .update({ state: 'cancelled', retry_at: null, updated_at: now.toISOString() }, { count: 'exact' })
+            .eq('user_id', user)
+            .eq('target', target.id)
+            .eq('cycle', h.cycle)
+            .eq('stage', h.stage)
+            .eq('slot', h.slot)
+            .eq('state', 'retry')
+            .eq('updated_at', h.updated_at)
+            .throwOnError();
+          stats.cancelled += count ?? 0;
+        }
+      }
     }
+    return { due, history };
   }
+
+  const { due, history } = await reload();
+  if (!due.length) return;
+  stats.selected++;
+  const { data } = await db
+    .rpc('mk_claim_digest', {
+      owner_id: user,
+      dest: target.id,
+      candidates: due.map(({ cycle, stage, slot }) => ({ cycle, stage, slot })),
+    })
+    .throwOnError();
+  const claims: Claim[] = data;
+  if (!claims.length) return;
+
+  async function finish(n: Claim, result: { state: string; retry_at?: string }) {
+    const state = result.state === 'retry' && n.attempts >= 4 ? 'failed' : result.state;
+    // Only transient exhaustion retains retry_at. Permanent errors clear old backoff.
+    await db
+      .from('mk_delivery')
+      .update({ state, retry_at: result.retry_at ?? null, updated_at: new Date().toISOString() })
+      .eq('user_id', user)
+      .eq('target', target.id)
+      .eq('cycle', n.cycle)
+      .eq('stage', n.stage)
+      .eq('slot', n.slot)
+      .eq('attempts', n.attempts)
+      .eq('state', 'sending')
+      .select('state')
+      .single()
+      .throwOnError();
+    stats[state as 'sent' | 'failed' | 'retry' | 'unknown' | 'cancelled']++;
+  }
+
+  let current: Notice[], active: Target | undefined;
+  try {
+    const [snapshot, list] = await Promise.all([reload(claims, history), targets(user)]);
+    current = snapshot.due;
+    active = list.find(
+      (t) => t.id === target.id && t.chat === target.chat && t.device?.endpoint === target.device?.endpoint,
+    );
+  } catch {
+    // Provider has definitely not been called.
+    await Promise.all(
+      claims.map((c) => finish(c, { state: 'retry', retry_at: new Date(Date.now() + 900000).toISOString() })),
+    );
+    throw Error('Preflight failed');
+  }
+  const fresh = claims.flatMap((c) => {
+    const n = current.find((r) => same(c, r));
+    return n && active ? [{ claim: c, notice: n }] : [];
+  });
+  await Promise.all(
+    claims.filter((c) => !fresh.some((f) => f.claim === c)).map((c) => finish(c, { state: 'cancelled' })),
+  );
+  if (!active || !fresh.length) return;
+  stats.attempts++;
+  // From here on, a lost response or a failed write must never authorize a replay.
+  const result = await deliver(
+    user,
+    active,
+    fresh.map((f) => f.notice),
+  );
+  if (result.state === 'sent') stats.accepted++;
+  await Promise.all(fresh.map((f) => finish(f.claim, result)));
 }
 
 export async function POST(req: Request) {
   if (
     !live() ||
     process.env.MK_BACKGROUND !== 'on' ||
+    new URL(req.url).hostname !== 'milekeeper.vercel.app' ||
     !matches(process.env.MK_NOTIFICATION_SECRET, req.headers.get('x-mk-secret'))
   )
     return new Response(null, { status: 403 });
-  const { data, error } = await createAdminClient().from('mk_preferences').select('*');
-  if (error) return new Response(null, { status: 503 });
-  let errors = 0;
-  for (const p of data) {
-    try {
-      await sendFor(p);
-    } catch {
-      errors++;
+  const stats = counters();
+  try {
+    const db = createAdminClient();
+    const { count } = await db
+      .from('mk_delivery')
+      .update({ state: 'unknown', retry_at: null, updated_at: new Date().toISOString() }, { count: 'exact' })
+      .eq('state', 'sending')
+      .lt('updated_at', new Date(Date.now() - 600000).toISOString())
+      .throwOnError();
+    stats.stale = count ?? 0;
+    const { data } = await db.from('mk_preferences').select('*').throwOnError();
+    for (const p of data as Account[]) {
+      stats.accounts++;
+      try {
+        for (const target of await targets(p.user_id)) {
+          stats.targets++;
+          try {
+            await sendFor(p.user_id, target, stats);
+          } catch {
+            stats.errors++;
+          }
+        }
+      } catch {
+        stats.errors++;
+      }
     }
+  } catch {
+    stats.errors++;
   }
-  return Response.json({ errors }, { status: errors ? 503 : 200 });
+  return Response.json(stats, { status: stats.errors ? 503 : 200 });
 }

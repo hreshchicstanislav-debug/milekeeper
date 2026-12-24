@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
         ]);
         await db
           .from('mk_delivery')
-          .update({ state: result.state })
+          .update({ state: result.state === 'retry' ? 'failed' : result.state })
           .eq('user_id', user)
           .eq('target', target.id)
           .eq('cycle', 'test')
@@ -151,7 +151,27 @@ export async function POST(req: NextRequest) {
       .throwOnError();
     const pending = tg?.pending_id && Date.parse(tg.expires) > Date.now();
     const connected = await targets(user);
+    const { data: recent } = await db
+      .from('mk_delivery')
+      .select('state,target,updated_at')
+      .eq('user_id', user)
+      .order('updated_at', { ascending: false })
+      .limit(100)
+      .throwOnError();
+    const issues = ['Telegram', 'Web Push'].flatMap((channel) => {
+      const row = recent.find(
+        (r) => (r.target === 'tg') === (channel === 'Telegram') && r.state !== 'cancelled',
+      );
+      if (
+        !row ||
+        row.state === 'sent' ||
+        (row.state === 'sending' && Date.parse(row.updated_at) > Date.now() - 600000)
+      )
+        return [];
+      return [{ channel, state: row.state === 'sending' ? 'unknown' : row.state }];
+    });
     return authResponse({
+      issues,
       settings,
       telegram: !!process.env.TELEGRAM_BOT_TOKEN && !!process.env.MK_WEBHOOK_SECRET,
       linked: !!tg?.confirmed,

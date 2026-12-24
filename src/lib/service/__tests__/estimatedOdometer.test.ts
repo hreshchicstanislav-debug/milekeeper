@@ -33,7 +33,7 @@ describe('computeEstimatedOdometer', () => {
     expect(r.estimatedKm).toBe(467910);
     expect(r.lastActualKm).toBe(467910);
     expect(r.lastActualAt).toBe(entry.occurred_at);
-    expect(r.elapsedDays).toBe(7);
+    expect(r.elapsedDays).toBe(7.125);
     expect(r.dailyRate).toBeNull();
     expect(r.isEstimated).toBe(false);
   });
@@ -57,22 +57,22 @@ describe('computeEstimatedOdometer', () => {
     expect(computeEstimatedOdometer(entry, Infinity, now).estimatedKm).toBe(467910);
   });
 
-  it('returns exactly the actual reading when 0 calendar days elapsed', () => {
+  it('uses 14.5 elapsed hours on the same day', () => {
     const entry = odometerEntry(new Date(2026, 2, 8, 9, 0, 0), 467910);
     // Same local calendar day, later in the day
     const r = computeEstimatedOdometer(entry, 40, new Date(2026, 2, 8, 23, 30, 0));
 
-    expect(r.elapsedDays).toBe(0);
-    expect(r.estimatedKm).toBe(467910);
-    expect(r.isEstimated).toBe(false);
+    expect(r.elapsedDays).toBe(14.5/24);
+    expect(r.estimatedKm).toBe(467934);
+    expect(r.isEstimated).toBe(true);
   });
 
-  it('adds 7 x 40 km after 7 calendar days', () => {
+  it('uses seven days and three hours', () => {
     const entry = odometerEntry(new Date(2026, 2, 1, 9, 0, 0), 467910);
     const r = computeEstimatedOdometer(entry, 40, new Date(2026, 2, 8, 12, 0, 0));
 
-    expect(r.elapsedDays).toBe(7);
-    expect(r.estimatedKm).toBe(467910 + 7 * 40); // 468190
+    expect(r.elapsedDays).toBe(7.125);
+    expect(r.estimatedKm).toBe(467910 + 7.125 * 40); // 468195
     expect(r.dailyRate).toBe(40);
     expect(r.isEstimated).toBe(true);
   });
@@ -81,12 +81,12 @@ describe('computeEstimatedOdometer', () => {
     const entry = odometerEntry(new Date(2026, 2, 1, 9, 0, 0), 467910);
 
     // 3 * 41.4 = 124.2 -> 467910 + 124.2 = 468034.2 -> 468034
-    const down = computeEstimatedOdometer(entry, 41.4, new Date(2026, 2, 4, 12, 0, 0));
+    const down = computeEstimatedOdometer(entry, 41.4, new Date(2026, 2, 4, 9, 0, 0));
     expect(down.estimatedKm).toBe(468034);
     expect(Number.isInteger(down.estimatedKm)).toBe(true);
 
     // 3 * 41.6 = 124.8 -> 467910 + 124.8 = 468034.8 -> 468035
-    const up = computeEstimatedOdometer(entry, 41.6, new Date(2026, 2, 4, 12, 0, 0));
+    const up = computeEstimatedOdometer(entry, 41.6, new Date(2026, 2, 4, 9, 0, 0));
     expect(up.estimatedKm).toBe(468035);
     expect(Number.isInteger(up.estimatedKm)).toBe(true);
   });
@@ -125,7 +125,7 @@ describe('computeEstimatedOdometer', () => {
     // 365 calendar days later (2026 and early 2027 are non-leap)
     const r = computeEstimatedOdometer(entry, 40, new Date(2027, 2, 1, 12, 0, 0));
 
-    expect(r.elapsedDays).toBe(365);
+    expect(r.elapsedDays).toBe(365.125);
     expect(r.estimatedKm).toBe(467910);
     expect(r.isEstimated).toBe(false);
   });
