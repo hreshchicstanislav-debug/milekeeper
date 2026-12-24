@@ -108,14 +108,14 @@ let browser, app, fixture;
     await page.waitForURL(home(locale)); await page.locator('.getting-started[data-step="history"]').waitFor();
     const authValues = cookies => cookies.map(c => [c.name, c.value]).sort();
     assert.deepEqual(authValues((await context.cookies()).filter(c => ['mk_sb_at', 'mk_sb_rt'].includes(c.name))), authValues(cookiesBefore));
-    fixture.setScenario('ready'); await page.goto(home(locale)); await page.locator('.mileage-date').waitFor();
+    fixture.setScenario('ready'); await page.goto(home(locale)); await page.getByTestId('home-last-reading').waitFor();
     assert.equal(await page.locator('.getting-started').count(), 0, 'Ready account onboarding');
     for (const table of ['odometer_entries', 'service_items', 'service_events']) {
       expectedLoadError = true; fixture.setScenario('error-' + table); await page.goto(home(locale));
       await page.locator('.page-content[role="alert"]').waitFor();
       assert.equal(await page.locator('.getting-started').count(), 0, 'Error rendered empty-account guidance');
       fixture.setScenario('ready'); await page.reload();
-      await page.locator('.mileage-date').waitFor(); expectedLoadError = false;
+      await page.getByTestId('home-last-reading').waitFor(); expectedLoadError = false;
     }
     // Sign out for next locale's mocked Google flow.
     await context.clearCookies(); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });

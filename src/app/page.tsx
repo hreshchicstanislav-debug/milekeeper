@@ -537,7 +537,7 @@ export default async function Home() {
               : RU.home.noEntriesYet}
           </div>
           {maxMileageEntry && (
-            <div className="mileage-date">
+            <div className="mileage-date" data-testid="home-last-reading">
               {RU.home.lastMeasurement}: {formatNumber(maxMileageEntry.mileage_km)} {RU.common.km} ·{' '}
               <LocalDateTime iso={maxMileageEntry.occurred_at} />
             </div>

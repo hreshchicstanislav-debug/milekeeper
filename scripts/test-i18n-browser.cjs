@@ -250,8 +250,8 @@ let browser, dev, fixture;
             assert.equal(await page.evaluate(key => localStorage.getItem(key), welcomeKey), 'seen');
             assert(!providerMethods.slice(methodsStart).some(r => r.path === '/auth/v1/logout' || (r.path.startsWith('/rest/v1/') && r.method !== 'GET')), 'Exit signed out or wrote demo data');
             if (authenticated) {
-                await page.locator('.mileage-date').waitFor();
-                assert.match(await page.locator('.mileage-date').innerText(), en ? /120,000 km/ : /120\s000 км/, 'Account must show its existing 120000 km measurement');
+                await page.getByTestId('home-last-reading').waitFor();
+                assert.match(await page.getByTestId('home-last-reading').innerText(), en ? /120,000 km/ : /120\s000 км/, 'Account must show its existing 120000 km measurement');
                 const authCookies = cookies => cookies.filter(c => ['mk_sb_at', 'mk_sb_rt'].includes(c.name)).map(c => ({ name: c.name, value: c.value })).sort((a, b) => a.name.localeCompare(b.name));
                 assert.equal(authCookies(beforeCookies).length, 2, 'Fixture account session absent');
                 assert.deepEqual(authCookies(await context.cookies()), authCookies(beforeCookies), 'Exit replaced the existing account session');
