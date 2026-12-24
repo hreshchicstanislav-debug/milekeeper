@@ -25,8 +25,8 @@ describe('previewEntryGain (live hint while typing)', () => {
     expect(previewEntryGain('00 150', 150000)).toEqual({ kind: 'incomplete' });
   });
 
-  it('flags zero and negative gains instead of showing them with "+"', () => {
-    expect(previewEntryGain('150 000', 150000)).toEqual({ kind: 'not-greater', lastKm: 150000 });
+  it('accepts standstill and flags negative gains instead of showing them with "+"', () => {
+    expect(previewEntryGain('150 000', 150000)).toEqual({ kind: 'gain', km:0, lastKm: 150000 });
     expect(previewEntryGain('149 999', 150000)).toEqual({ kind: 'not-greater', lastKm: 150000 });
   });
 
@@ -72,9 +72,9 @@ describe('latestMileageGain (home page)', () => {
     expect(latestMileageGain([a, b, backdated, latest], latest)).toEqual({ kind: 'inconsistent' });
   });
 
-  it('never reports zero or negative gains', () => {
+  it('distinguishes zero and negative gains', () => {
     const same = reading('s', '2026-10-06T08:00:00Z', 150205);
-    expect(latestMileageGain([a, b, same], same)).toEqual({ kind: 'inconsistent' });
+    expect(latestMileageGain([a, b, same], same)).toMatchObject({ kind: 'gain', km:0 });
     const lower = reading('l', '2026-10-06T08:00:00Z', 149000);
     expect(latestMileageGain([a, b, lower], b)).toEqual({ kind: 'inconsistent' });
   });
@@ -88,7 +88,7 @@ describe('latestMileageGain (home page)', () => {
 describe('positiveMileageDelta (odometer history rows)', () => {
   it('returns only positive differences', () => {
     expect(positiveMileageDelta(150205, 150000)).toBe(205);
-    expect(positiveMileageDelta(150000, 150000)).toBeNull();
+    expect(positiveMileageDelta(150000, 150000)).toBe(0);
     expect(positiveMileageDelta(149000, 150000)).toBeNull();
     expect(positiveMileageDelta(150000, undefined)).toBeNull();
     expect(positiveMileageDelta(150000, null)).toBeNull();

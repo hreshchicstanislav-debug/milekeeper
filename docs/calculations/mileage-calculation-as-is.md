@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](../mk-implementation-02/14-final-report.md).
+
 # Mileage calculations — AS-IS
 
 **Date**: January 8, 2025  

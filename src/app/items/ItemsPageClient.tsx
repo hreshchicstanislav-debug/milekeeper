@@ -127,7 +127,7 @@ export default function ItemsPageClient({ itemsWithLastEvent, latestOdometer, es
         
         return (
           <ItemDetailsSheet
-            item={selectedItemForDetails}
+            item={itemData?.item ?? selectedItemForDetails}
             latestOdometer={latestOdometer}
             estimatedOdometer={estimatedOdometer}
             lastEvent={lastEvent}

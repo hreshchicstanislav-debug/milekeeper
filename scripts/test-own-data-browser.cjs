@@ -35,7 +35,7 @@ let browser, app, fixture;
   const home = locale => 'http://localhost:3101' + (locale === 'en' ? '/en' : '/');
   const checkLayout = async () => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Horizontal overflow');
-    assert.equal(await page.locator('.getting-started').evaluate(el => el.scrollWidth > el.clientWidth), false, 'Card overflow');
+    assert.equal(await page.locator('.getting-started, .mileage-card').first().evaluate(el => el.scrollWidth > el.clientWidth), false, 'Card overflow');
     for (const action of await page.locator('.getting-started-actions > a, .getting-started-actions > button').all()) {
       await action.scrollIntoViewIfNeeded();
       const bounds = await action.boundingBox();
@@ -53,10 +53,11 @@ let browser, app, fixture;
     for (const [scenario, step] of [['empty', 'odometer'], ['odometer', 'item'], ['item', 'replacement'], ['history', 'history'], ['calendar', 'history']]) {
       fixture.setScenario(scenario);
       await page.goto(home(locale));
-      await page.locator(`.getting-started[data-step="${step}"]`).waitFor();
+      if (scenario === 'calendar') await page.getByTestId('home-last-reading').waitFor();
+      else await page.locator(`.getting-started[data-step="${step}"]`).waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0, 'Automatic modal');
-      assert.equal(await page.locator('.getting-started').count(), 1);
-      if (en) {
+      assert.equal(await page.locator('.getting-started').count(), scenario === 'calendar' ? 0 : 1);
+      if (en && scenario !== 'calendar') {
         const text = (await page.locator('.getting-started').innerText()).replaceAll('Моё масло двигателя', '');
         assert(!/[А-Яа-яЁё]/.test(text), 'Untranslated onboarding');
       }
@@ -108,17 +109,20 @@ let browser, app, fixture;
     await page.waitForURL(home(locale)); await page.locator('.getting-started[data-step="history"]').waitFor();
     const authValues = cookies => cookies.map(c => [c.name, c.value]).sort();
     assert.deepEqual(authValues((await context.cookies()).filter(c => ['mk_sb_at', 'mk_sb_rt'].includes(c.name))), authValues(cookiesBefore));
-    fixture.setScenario('ready'); await page.goto(home(locale)); await page.locator('.mileage-date').waitFor();
+    fixture.setScenario('ready'); await page.goto(home(locale)); await page.getByTestId('home-last-reading').waitFor();
     assert.equal(await page.locator('.getting-started').count(), 0, 'Ready account onboarding');
     for (const table of ['odometer_entries', 'service_items', 'service_events']) {
       expectedLoadError = true; fixture.setScenario('error-' + table); await page.goto(home(locale));
       await page.locator('.page-content[role="alert"]').waitFor();
       assert.equal(await page.locator('.getting-started').count(), 0, 'Error rendered empty-account guidance');
       fixture.setScenario('ready'); await page.reload();
-      await page.locator('.mileage-date').waitFor(); expectedLoadError = false;
+      await page.getByTestId('home-last-reading').waitFor(); expectedLoadError = false;
     }
     // Sign out for next locale's mocked Google flow.
-    await context.clearCookies(); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    // Stop the previous auth manager before clearing cookies. In-flight sync could reissue them.
+    await page.goto('about:blank');
+    await context.clearCookies();
     console.log(`PASS ${locale}: 5 states × 4 viewports, demo round-trip, ready account, three load failures + recovery on reload`);
   }
   assert.deepEqual(errors, [], 'Unexpected browser errors');

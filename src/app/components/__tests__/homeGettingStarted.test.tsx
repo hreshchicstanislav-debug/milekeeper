@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ pathname: '/', max: vi.fn(), entries: vi.fn(), items: vi.fn(), events: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter:()=>({refresh:vi.fn()}) }));
 vi.mock('next/link', () => ({ default: ({ prefetch, children, ...props }: any) => <a {...props}>{children}</a> }));
 vi.mock('@/lib/i18n/server', async () => ({ getCopy: async () => (await import('@/lib/i18n/copy')).createCopy(mocks.pathname.startsWith('/en') ? 'en' : 'ru') }));
 vi.mock('@/lib/actions/odometerActions', () => ({ getMaxMileageEntry: mocks.max, listOdometerEntries: mocks.entries }));

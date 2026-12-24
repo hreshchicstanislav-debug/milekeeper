@@ -371,7 +371,7 @@ describe('soonMaintenance', () => {
       expect(result[1].id).toBe('1'); // 1000 km second
     });
 
-    it('should exclude mileage-mode items with missing remainingDays (insufficient data)', () => {
+    it('keeps SOON mileage alerts without ETA', () => {
       const items: SoonMaintenanceItemInput[] = [
         {
           id: '1',
@@ -395,7 +395,7 @@ describe('soonMaintenance', () => {
 
       const result = pickSoonMaintenanceItems(items);
 
-      expect(result.map(r => r.id)).toEqual(['1']);
+      expect(result.map(r => r.id)).toEqual(['1','2']);
     });
   });
 

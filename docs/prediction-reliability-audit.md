@@ -1,3 +1,5 @@
+> Историческая версия. Действующие правила расчётов, доступа и выпуска описаны в [MK-IMPLEMENTATION-02](mk-implementation-02/14-final-report.md).
+
 # Prediction Reliability Audit
 
 **Date:** 2025-01-02  

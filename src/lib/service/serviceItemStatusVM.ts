@@ -31,6 +31,7 @@ export interface ServiceItemStatusVMContext {
   isFallbackRate?: boolean;
   /** Confidence level for prediction (optional, may not be available) */
   confidence?: ConfidenceLevel;
+  stale?: boolean;
 }
 
 /**
@@ -94,14 +95,13 @@ export function buildServiceItemStatusVM(
   }
 
   // Calculate remainingRatio = daysToReplace / totalDays
-  let remainingRatio: number | null = null;
-  if (daysToReplace !== null && totalDays !== null && totalDays > 0) {
-    remainingRatio = daysToReplace / totalDays;
-  }
-
-  // TO-BE: prediction is considered reliable only when we have a valid dailyKmRate (>0)
-  // (confidence may still be passed by caller, but TO-BE MVP relies on sufficient data.)
-  const isPredictionReliable = !!(context.dailyKmRate !== null && context.dailyKmRate > 0) && context.confidence !== 'low';
+  const isKm = statusResult.limitingFactor === 'km';
+  if (!isKm && statusResult.calendarSpan) totalDays = statusResult.calendarSpan;
+  const remainingRatio = isKm && context.interval_km && statusResult.remainingKm !== null
+    ? statusResult.remainingKm / context.interval_km
+    : daysToReplace !== null && totalDays && totalDays > 0 ? daysToReplace / totalDays : null;
+  const isPredictionReliable = !isKm || (context.dailyKmRate !== null && context.dailyKmRate > 0 &&
+    context.confidence !== 'low' && !statusResult.projectedDue);
 
   // Determine statusColor based on status and remainingRatio
   let statusColor: 'green' | 'yellow' | 'orange' | 'red';
@@ -126,15 +126,15 @@ export function buildServiceItemStatusVM(
     statusColor = 'red';
   }
 
-  // Determine statusText
-  let statusText: string;
-  
-  if (daysToReplace === null) {
-    // TO-BE: insufficient data -> explicit message
-    statusText = 'Недостаточно данных';
-  } else {
-    statusText = formatServiceTimeFromSignedDays(daysToReplace);
+  const parts = [statusResult.why];
+  if (isKm && !statusResult.dueNow && statusResult.status !== 'OVERDUE') {
+    if (statusResult.projectedDue || context.stale) parts.unshift('Обновите пробег для уточнения');
+    else if (daysToReplace && daysToReplace > 0)
+      parts.unshift('≈ ' + formatServiceTimeFromSignedDays(daysToReplace,statusResult.today));
+  } else if (!isKm && statusResult.remainingKm != null && statusResult.remainingKm > 0) {
+    parts.push('Осталось ' + statusResult.remainingKm.toLocaleString('ru-RU').replace(/\s/g,' ') + ' км');
   }
+  const statusText = parts.join(' · ');
 
   return {
     daysToReplace,

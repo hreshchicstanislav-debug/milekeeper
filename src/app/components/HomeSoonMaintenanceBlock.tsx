@@ -49,7 +49,7 @@ export default function HomeSoonMaintenanceBlock({
   // Dev-only: Get app mode and AppNow for diagnostics
   const appMode = typeof window !== 'undefined' ? getAppMode() : AppMode.LIVE;
   // TO-BE: use single time source even in diagnostics
-  const appNow = getAppNow();
+  const appNow = typeof window === 'undefined' ? new Date() : getAppNow();
   
   // Dev-only: Calculate diagnostic data
   const isDev = process.env.NODE_ENV !== 'production';
@@ -84,7 +84,7 @@ export default function HomeSoonMaintenanceBlock({
 
   // Check if there are any km-mode items to show rate hint
   const hasKmItems = validItems.some(item => !item.isCalendarMode);
-  const showRateHint = hasKmItems && dailyKmRate !== undefined;
+  const showRateHint = isDev && hasKmItems && dailyKmRate !== undefined;
 
   /**
    * Map statusVM to semantic category for Home-only lightweight indicator
@@ -95,7 +95,7 @@ export default function HomeSoonMaintenanceBlock({
    * - Else category='ok'
    */
   const getCategory = (statusVM: ServiceItemStatusVM): 'critical' | 'warning' | 'warning_unknown' | 'ok' => {
-    if (statusVM.daysToReplace !== null && statusVM.daysToReplace < 0) {
+    if (statusVM.statusColor==='red' || (statusVM.daysToReplace !== null && statusVM.daysToReplace < 0)) {
       return 'critical';
     }
     

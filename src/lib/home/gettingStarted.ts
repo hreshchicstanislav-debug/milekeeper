@@ -24,6 +24,7 @@ export function getGettingStartedStep({
   if (serviceItems.length === 0) return { kind: 'item' };
   const missingReplacement = serviceItems.find(item => lastEventsMap[item.id] === null);
   if (missingReplacement) return { kind: 'replacement', item: missingReplacement };
-  if (dailyRate === null || !Number.isFinite(dailyRate) || dailyRate <= 0) return { kind: 'history' };
+  if (!serviceItems.some(item => item.interval_km)) return null;
+  if (dailyRate === null || !Number.isFinite(dailyRate) || dailyRate < 0) return { kind: 'history' };
   return null;
 }

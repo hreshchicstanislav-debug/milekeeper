@@ -43,7 +43,7 @@ export function createDemoSnapshot() {
     }];
     if (config.id === 'oil') events.push({ id: 'older-oil', user_id, service_item_id: config.id, occurred_at: at(-350), mileage_km: 103000, created_at: at(-350), note: null });
     const lastEvent = [...events].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))[0] ?? null;
-    const status = calcServiceStatus({ serviceItem: item, lastEvent, latestOdometerMileageKm: odometer.estimatedKm, dailyKmRate: rate.dailyRate, now });
+    const status = calcServiceStatus({ serviceItem: item, lastEvent, latestOdometerMileageKm: odometer.lastActualKm, estimatedKm: odometer.estimatedKm, dailyKmRate: rate.dailyRate, now });
     const vm = buildServiceItemStatusVM(item, status, { ...item, dailyKmRate: rate.dailyRate });
     return { id: config.id, mode: item.measurement_mode, status, vm };
   });

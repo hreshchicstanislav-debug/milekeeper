@@ -20,7 +20,7 @@ export interface EstimateResult {
   dailyKmRate: number | null;
   // TO-BE fallback refers to the "14 active days" fallback (not numeric-rate fallback)
   isFallback: boolean;
-  // TO-BE: primary window is rolling 60 days; fallback window label is not claimed
+  // TO-BE: primary window is rolling 30 days; fallback window label is not claimed
   windowDaysUsed?: number | null; // 60, or null when fallback/insufficient
   // Not used by TO-BE MVP (kept for UI diagnostics compatibility)
   samplesUsed?: number;
@@ -42,7 +42,7 @@ export function estimateDailyKmRateUnified(
   return {
     dailyKmRate: r.dailyRate,
     isFallback: r.isFallback,
-    windowDaysUsed: r.dailyRate !== null && !r.isFallback ? 60 : null,
+    windowDaysUsed: r.dailyRate !== null && !r.isFallback ? 30 : null,
     samplesUsed: undefined,
     fallbackReason: r.reason ?? null,
   };
@@ -77,7 +77,7 @@ export function estimateDailyKmRate(
   return {
     dailyKmRate: r.dailyRate,
     isFallback: r.isFallback,
-    windowDaysUsed: r.dailyRate !== null && !r.isFallback ? 60 : null,
+    windowDaysUsed: r.dailyRate !== null && !r.isFallback ? 30 : null,
     samplesUsed: undefined,
     fallbackReason: r.reason ?? null,
   };
@@ -96,32 +96,7 @@ export function estimateDailyKmRateLegacy(
   return result.dailyKmRate;
 }
 
-/**
- * Estimate days to reach a target remaining km
- * @param remainingKm Remaining kilometers until due
- * @param dailyKmRate Average km/day rate (from estimateDailyKmRate, always > 0)
- * @returns Estimated days (always a number, never null)
- */
-export function estimateDaysToReachKm(
-  remainingKm: number | null,
-  dailyKmRate: number
-): number {
-  if (remainingKm === null || remainingKm <= 0) {
-    return 0;
-  }
-
-  if (dailyKmRate <= 0) {
-    // Shouldn't happen, but fallback to safe value
-    return Math.ceil(remainingKm / 30);
-  }
-
-  const days = remainingKm / dailyKmRate;
-  
-  // Normalize near-zero values
-  if (Math.abs(days) < 0.01) {
-    return 0;
-  }
-
-  return Math.ceil(days); // Round up to whole days
+export function estimateDaysToReachKm(km: number | null, rate: number): number | null {
+  if (km === null || km <= 0) return 0;
+  return rate > 0 && Number.isFinite(rate) ? Math.ceil(km/rate) : null;
 }
-

@@ -1,5 +1,6 @@
 'use client';
 
+import {forgetDevice} from '@/lib/notifications/browser';
 import { useCopy } from '@/lib/i18n/client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,11 +23,16 @@ export default function AuthGate() {
     const manager = getBrowserSession();
     const unsubscribe = manager.subscribe(setState);
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       // Auth JS holds a storage lock while notifying subscribers. SDK calls
       // must run after this callback returns. Callback page owns OAuth completion.
       const timer = setTimeout(() => {
         timers.delete(timer);
+        try {
+          const owner=localStorage.getItem('mk-device-owner');
+          if (owner && (event==='SIGNED_OUT' || (session?.user && session.user.id!==owner) ||
+            ('Notification' in window && Notification.permission!=='granted'))) void forgetDevice().catch(()=>{});
+        } catch { /* storage unavailable */ }
         if (pathRef.current === '/auth/callback' || pathRef.current === '/auth/recover' ||
             new URLSearchParams(window.location.search).get('reauth') === '1') return;
         void (event === 'SIGNED_OUT' ? manager.signedOut() : manager.synchronize());
@@ -37,7 +43,9 @@ export default function AuthGate() {
     // do not retry a failed recovery repeatedly on focus/online events.
     const resume = () => {
       if (document.visibilityState === 'hidden' || manager.state.phase !== 'authed') return;
-      void manager.synchronize();
+      void manager.synchronize().then(ok=>{
+        if(ok && !document.querySelector('dialog[open], form:focus-within, .mk-settings[open]'))router.refresh();
+      });
     };
     window.addEventListener('pageshow', resume);
     window.addEventListener('online', resume);
@@ -50,7 +58,7 @@ export default function AuthGate() {
       unsubscribe();
       sub.subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase,router]);
 
   useEffect(() => {
     if (pathname === '/auth/recover' || new URLSearchParams(window.location.search).get('reauth') === '1') return;

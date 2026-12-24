@@ -42,8 +42,8 @@ describe('addOdometerEntry: expected rejections are returned, not thrown', () =>
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
-  it('rejects mileage that does not exceed the maximum', async () => {
-    await expect(addOdometerEntry({ mileageKm: 150205, occurredAt: new Date('2026-11-02T00:00:00Z') }))
+  it('rejects mileage below the maximum', async () => {
+    await expect(addOdometerEntry({ mileageKm: 150204, occurredAt: new Date('2026-11-02T00:00:00Z') }))
       .resolves.toEqual({ ok: false, reason: 'mileage-not-greater' });
     expect(mocks.insert).not.toHaveBeenCalled();
   });

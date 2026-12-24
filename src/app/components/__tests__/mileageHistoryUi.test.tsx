@@ -91,14 +91,14 @@ describe('item history: mileage between replacements', () => {
 });
 
 describe('replacement form: last odometer reading', () => {
-  it.each([['/', 'Последнее показание: 150 205 км'], ['/en', 'Last reading: 150,205 km']])('explains the prefilled value on %s', (pathname, text) => {
+  it.each([['/', 'Последнее показание: 150 205 км'], ['/en', 'Last reading: 150,205 km']])('explains the last measurement without assuming a time match on %s', (pathname, text) => {
     mocks.pathname = pathname;
     const html = renderToStaticMarkup(
       <AddServiceEventForm serviceItemId="oil" serviceItemTitle="Oil" defaultMileage={150205} lastReadingAt="2026-10-05T08:00:00Z" isOpen onClose={() => {}} />
     );
     expect(html.replace(/ | /g, ' ')).toContain(text);
-    // The field stays editable and prefilled with the same value.
-    expect(html).toMatch(/id="serviceEventMileageKm"[^>]*value="150[ ,]205"/);
+    // No estimate until the actual timeline is known.
+    expect(html).toMatch(/id="serviceEventMileageKm"[^>]*value=""/);
   });
 
   it('shows no hint without a reading', () => {

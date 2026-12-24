@@ -30,6 +30,19 @@ const patterns = Object.entries(EN).filter(([key]) => key.includes('{')).sort(([
 /** Only for known system output (status/explanation/auth error), never titles or notes. */
 export function translateSystem(locale: Locale, text: string): string {
   if (locale === 'ru') return Object.entries(EN).find(([, value]) => value === text)?.[0] ?? text;
+  if (text.includes(' · ')) return text.split(' · ').map(part => translateSystem(locale,part)).join(' · ');
+  if (text.startsWith('≈ ')) return '≈ ' + translateSystem(locale, text.slice(2));
+  if (text.startsWith('Остался ')) return translateSystem(locale,'Осталось '+text.slice(8));
+  if (/^(Осталось |Просрочено на )?[0-9 ]+ (км|день|дня|дней|месяц|месяца|месяцев|год|года|лет)( и .+)?$/.test(text)) {
+    const suffix = text.startsWith('Осталось') ? ' remaining' : text.startsWith('Просрочено') ? ' overdue' : '';
+    return text.replace(/^(Осталось |Просрочено на )/,'').split(' и ').map(part=>{
+      const at = part.lastIndexOf(' ');
+      const count = Number(part.slice(0,at).replaceAll(' ',''));
+      const word = part.slice(at+1);
+      const unit = word === 'км' ? 'km' : word.startsWith('д') ? 'day' : word.startsWith('м') ? 'month' : 'year';
+      return count.toLocaleString('en-US')+' '+unit+(count === 1 || unit === 'km' ? '' : 's');
+    }).join(' and ')+suffix;
+  }
   if (Object.hasOwn(EN, text)) return EN[text as TranslationKey];
   for (const { regex, names, value } of patterns) {
     const match = regex.exec(text);

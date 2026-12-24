@@ -21,14 +21,14 @@ export type EntryGainPreview =
   | { kind: 'incomplete' }
   /** Not a positive whole number. */
   | { kind: 'invalid' }
-  /** Equal to or below the last reading; saving would be rejected. */
+  /** Below the last reading; saving would be rejected. */
   | { kind: 'not-greater'; lastKm: number }
   | { kind: 'gain'; km: number; lastKm: number };
 
 /**
  * @param input        Raw text of the mileage field (may contain thousands separators).
  * @param lastMileageKm Highest actual reading — the same baseline the server validates
- *                      new readings against (`mileage_km` must be strictly greater).
+ *                      new readings against (`mileage_km` cannot decrease).
  */
 export function previewEntryGain(input: string, lastMileageKm: number | null): EntryGainPreview {
   const trimmed = input.trim();
@@ -46,7 +46,7 @@ export function previewEntryGain(input: string, lastMileageKm: number | null): E
   }
 
   const km = value - lastMileageKm;
-  return km > 0 ? { kind: 'gain', km, lastKm: lastMileageKm } : { kind: 'not-greater', lastKm: lastMileageKm };
+  return km >= 0 ? { kind: 'gain', km, lastKm: lastMileageKm } : { kind: 'not-greater', lastKm: lastMileageKm };
 }
 
 /** Result of `latestMileageGain`. Only `gain` is meant to be shown to the user. */
@@ -76,7 +76,7 @@ function compareNewestFirst(a: OdometerReading, b: OdometerReading): number {
  * order agree, so the same number appears in the entry preview, on the home page and in
  * the top row of the odometer history.
  *
- * @param entries  Recent readings in any order (the home page loads the latest 50 by date).
+ * @param entries  Recent readings in any order.
  * @param maxEntry Reading with the highest mileage across the whole history.
  */
 export function latestMileageGain(
@@ -90,21 +90,21 @@ export function latestMileageGain(
   if (latest.id !== maxEntry.id && latest.mileage_km !== maxEntry.mileage_km) {
     return { kind: 'inconsistent' };
   }
-  if (older.some((entry) => entry.mileage_km >= previous.mileage_km)) {
+  if (older.some((entry) => entry.mileage_km > previous.mileage_km)) {
     return { kind: 'inconsistent' };
   }
 
   const km = latest.mileage_km - previous.mileage_km;
-  if (!(km > 0)) return { kind: 'inconsistent' };
+  if (!(km >= 0)) return { kind: 'inconsistent' };
   return { kind: 'gain', km, latest, previous };
 }
 
 /**
  * Difference between two neighbouring rows of the odometer history, or `null` when it
- * should not be presented as a gain (no previous row, zero or negative difference).
+ * should not be presented as a gain (no previous row, negative difference).
  */
 export function positiveMileageDelta(current: number, previous: number | null | undefined): number | null {
   if (previous === null || previous === undefined) return null;
   const delta = current - previous;
-  return delta > 0 ? delta : null;
+  return delta >= 0 ? delta : null;
 }

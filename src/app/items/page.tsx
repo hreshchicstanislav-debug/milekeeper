@@ -5,7 +5,8 @@ import { calculateDailyMileageRateToBe } from '@/lib/service/dailyMileageRateToB
 import { computeEstimatedOdometer } from '@/lib/service/estimatedOdometer';
 import { buildServiceItemStatusVM, type ServiceItemStatusVM } from '@/lib/service/serviceItemStatusVM';
 import { sortByUrgency } from '@/lib/service/serviceItemUrgencySort';
-import { getAppNow } from '@/lib/appNow';
+import {getServiceZone} from '@/lib/time/serviceZone';
+import {getServerNow} from '@/lib/time/serverNow';
 import ItemsPageClient from './ItemsPageClient';
 import { time } from '@/lib/dev/timing';
 import { startRequestScope, formatProfilerSummary } from '@/lib/dev/dbProfiler';
@@ -26,7 +27,7 @@ export default async function ItemsPage() {
     profiler.wrap('odometer:getMaxMileage', () => getMaxMileageEntry('ItemsList'))
   );
   const odometerEntriesP = time('items:load-odometer-entries', () => 
-    profiler.wrap('odometer:list(50)', () => listOdometerEntries(50))
+    profiler.wrap('odometer:list', () => listOdometerEntries())
   );
 
   // Await all parallel requests
@@ -43,22 +44,24 @@ export default async function ItemsPage() {
   });
   
   // Use canonical AppNow for all time-based calculations (TEST mode uses stored AppNow, LIVE uses real time)
-  const appNow = getAppNow();
+  const appNow = await getServerNow();
+  const zone = await getServiceZone();
 
-  // TO-BE: Compute daily mileage rate (rolling 60 days + fallback 14 active days)
+  // TO-BE: Compute daily mileage rate (30 elapsed days with a sparse-history anchor)
   const dailyRateResult = calculateDailyMileageRateToBe(odometerEntries, appNow);
   const forecastDailyKmRate = dailyRateResult.dailyRate; // number | null
   const isFallbackRate = dailyRateResult.isFallback;
 
   // Forecasts run on the estimated current odometer, not on the raw last reading
-  const estimatedOdometer = computeEstimatedOdometer(latestOdometer, forecastDailyKmRate, appNow);
+  const estimatedOdometer = computeEstimatedOdometer(latestOdometer, forecastDailyKmRate, appNow, zone);
   const currentMileage = estimatedOdometer.estimatedKm;
 
   const itemsWithStatus = items.map((item) => {
     const lastEvent = lastEventsMap[item.id] || null;
     const statusResult = calcServiceStatus({
       serviceItem: item,
-      latestOdometerMileageKm: currentMileage,
+      latestOdometerMileageKm: estimatedOdometer.lastActualKm,
+      estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
       lastEvent,
       dailyKmRate: forecastDailyKmRate,
       now: appNow, // Use canonical AppNow instead of new Date()
@@ -72,8 +75,8 @@ export default async function ItemsPage() {
       interval_days: item.interval_days,
       notify_before_days: item.notify_before_days,
       dailyKmRate: forecastDailyKmRate,
-      isFallbackRate: isFallbackRate,
-      confidence: undefined, // Not computed in Items List
+      isFallbackRate: isFallbackRate, stale: dailyRateResult.stale,
+      confidence: dailyRateResult.confidence,
     });
     
     return {
@@ -90,6 +93,7 @@ export default async function ItemsPage() {
     const status = item.statusResult?.status ?? 'UNKNOWN';
     return {
       status,
+      remainingKm: item.statusResult?.remainingKm, dueNow:item.statusResult?.dueNow,
       daysToReplace: item.statusVM?.daysToReplace ?? null,
       isPredictionReliable: item.statusVM?.isPredictionReliable ?? false,
       titleOrId: item.item.title,

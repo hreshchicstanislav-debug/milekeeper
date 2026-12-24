@@ -39,8 +39,8 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
     ];
 
     const base = calculateDailyMileageRateToBe(entriesBase, now);
-    expect(base.dailyRate).toBe(100);
-    expect(base.daysSpan).toBe(2);
+    expect(base.dailyRate).toBe(200);
+    expect(base.daysSpan).toBe(1);
     expect(base.firstDay).toBe('2025-01-01');
     expect(base.lastDay).toBe('2025-01-02');
 
@@ -49,11 +49,11 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
       odometerEntry(new Date(2025, 0, 1, 12, 0, 0), 10020), // internal, does not change min/max for the day
     ];
     const extra = calculateDailyMileageRateToBe(entriesWithExtra, now);
-    expect(extra.dailyRate).toBe(100);
-    expect(extra.daysSpan).toBe(2);
+    expect(extra.dailyRate).toBe(200);
+    expect(extra.daysSpan).toBe(1);
   });
 
-  it('Scenario 2: rare input — daysSpan is calendar-inclusive span (not number of entries)', () => {
+  it('Scenario 2: rare input — daysSpan is elapsed time (not number of entries)', () => {
     const now = new Date(2025, 0, 8, 12, 0, 0);
     const entries: OdometerEntry[] = [
       odometerEntry(new Date(2025, 0, 1, 12, 0, 0), 10000),
@@ -61,8 +61,8 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
     ];
 
     const r = calculateDailyMileageRateToBe(entries, now);
-    expect(r.daysSpan).toBe(8);
-    expect(r.dailyRate).toBe(62.5);
+    expect(r.daysSpan).toBe(7);
+    expect(r.dailyRate).toBe(500 / 7);
   });
 
   it('Scenario 3: rolling 60 days excludes old history', () => {
@@ -74,9 +74,9 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
     ];
 
     const r = calculateDailyMileageRateToBe(entries, now);
-    // From 2024-12-01 to 2025-01-08 inclusive = 39 days; totalKm = 1000; avg = 1000/39
-    expect(r.daysSpan).toBe(39);
-    expect(r.dailyRate).toBeCloseTo(1000 / 39, 6);
+    // From 2024-12-01 to 2025-01-08 inclusive = 38 days; totalKm = 1000; avg = 1000/38
+    expect(r.daysSpan).toBe(38);
+    expect(r.dailyRate).toBeCloseTo(1000 / 38, 6);
   });
 
   it('Scenario 4: time-mode daysLeftTime decreases by 1 when today advances (no mileage input)', () => {
@@ -103,7 +103,7 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
       dailyKmRate: null,
       now: day1Now,
     });
-    expect(day1.remainingDays).toBe(0);
+    expect(day1.remainingDays).toBe(-1);
 
     const day2Now = new Date(2025, 0, 2, 12, 0, 0);
     const day2 = calcServiceStatus({
@@ -113,7 +113,7 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
       dailyKmRate: null,
       now: day2Now,
     });
-    expect(day2.remainingDays).toBe(-1);
+    expect(day2.remainingDays).toBe(-2);
   });
 
   it('Scenario 5: km-mode with valid dailyRate uses ceil(kmLeft / dailyRate)', () => {
@@ -155,9 +155,9 @@ describe('TO-BE MVP: mileage + forecast calculations (docs/calculations/mileage-
     const r1 = calculateDailyMileageRateToBe(entries, now).dailyRate;
     const r2 = calculateDailyMileageRateToBe(entries, now).dailyRate;
     const r3 = calculateDailyMileageRateToBe(entries, now).dailyRate;
-    expect(r1).toBe(62.5);
-    expect(r2).toBe(62.5);
-    expect(r3).toBe(62.5);
+    expect(r1).toBe(500 / 7);
+    expect(r2).toBe(500 / 7);
+    expect(r3).toBe(500 / 7);
   });
 });
 

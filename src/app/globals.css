@@ -3807,3 +3807,26 @@ p {
 .getting-started-actions > a { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .getting-started-actions > a, .getting-started-actions > button { width: 100%; min-height: 44px; white-space: normal; height: auto; padding: 10px 12px; }
 .getting-started-actions :focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+
+.mk-settings, .mk-editor {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mk-settings { margin: 1rem 0; padding: .85rem; background: #f5f7fa; border-radius: 16px; }
+.mk-settings summary, .mk-editor summary { cursor: pointer; color: #23538a; font-weight: 600; padding: .45rem 0; }
+.mk-settings fieldset { border: 0; padding: 0; min-width: 0; }
+.mk-settings label,.mk-editor label { display: block; margin: .75rem 0; }
+.mk-settings h3 { margin: 1rem 0 .4rem; }
+.mk-settings :is(input:not([type=checkbox]),select), .mk-editor input {
+  display:block; width:100%; min-width:0; box-sizing:border-box; padding:.55rem;
+  border:1px solid #ccd5df; border-radius:10px; font-size:16px; background:white; color:#162538;
+}
+.mk-settings button,.mk-editor button { min-height:44px; margin:.25rem .4rem .25rem 0; padding:.6rem .7rem; border-radius:10px; }
+.status-row-compact-status-text,.status-row-detail-status-text,.status-text,.status-row-compact-title,.status-row-detail-title {
+  white-space: normal; overflow-wrap:anywhere; line-height:1.35;
+}
+.segmented button {white-space:normal;min-width:0;overflow-wrap:anywhere;}

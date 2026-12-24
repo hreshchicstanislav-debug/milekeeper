@@ -228,7 +228,8 @@ describe('middleware — matcher scope', () => {
   });
 
   it('still excludes API routes and Next internals', () => {
-    expect(runsMiddleware('/api/auth/sync')).toBe(false);
+    expect(runsMiddleware('/api/auth/sync')).toBe(true);
+    expect(runsMiddleware('/sw.js')).toBe(false);
     expect(runsMiddleware('/_next/static/chunks/abc123.js')).toBe(false);
     expect(runsMiddleware('/_next/image')).toBe(false);
   });

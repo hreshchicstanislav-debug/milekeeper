@@ -32,7 +32,7 @@ export default async function HistoryPage() {
   const { RU, formatNumber, path } = await getCopy();
   // One query instead of two: the latest entry is derived from the list we already load,
   // which removes a second round-trip to Supabase (auth + select) from this page.
-  const entries = await listOdometerEntries(50);
+  const entries = await listOdometerEntries();
   const latestEntry = pickLatestEntry(entries);
 
   return (

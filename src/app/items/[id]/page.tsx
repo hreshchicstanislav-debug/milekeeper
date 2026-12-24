@@ -4,7 +4,8 @@ import { getMaxMileageEntry, listOdometerEntries } from '@/lib/actions/odometerA
 import { calculateDailyMileageRateToBe } from '@/lib/service/dailyMileageRateToBe';
 import { computeEstimatedOdometer } from '@/lib/service/estimatedOdometer';
 import ItemDetailsPageClient from './ItemDetailsPageClient';
-import { getAppNow } from '@/lib/appNow';
+import {getServiceZone} from '@/lib/time/serviceZone';
+import {getServerNow} from '@/lib/time/serverNow';
 
 // Force dynamic rendering to ensure fresh data on every request
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ export default async function ItemDetailsPage({ params, searchParams }: PageProp
   // Load parallel data
   const [latestOdometer, odometerEntries] = await Promise.all([
     getMaxMileageEntry(`ItemDetails:${item.title}`),
-    listOdometerEntries(50),
+    listOdometerEntries(),
   ]);
   
   // Get last event for this item
@@ -38,12 +39,13 @@ export default async function ItemDetailsPage({ params, searchParams }: PageProp
   const lastEvent = lastEventsMap[item.id] || null;
   
   // TO-BE: single canonical now + TO-BE daily mileage rate
-  const appNow = getAppNow();
+  const appNow = await getServerNow();
+  const zone = await getServiceZone();
   const dailyRateResult = calculateDailyMileageRateToBe(odometerEntries, appNow);
   const forecastDailyKmRate = dailyRateResult.dailyRate; // number | null
 
   // Forecasts run on the estimated current odometer, not on the raw last reading
-  const estimatedOdometer = computeEstimatedOdometer(latestOdometer, forecastDailyKmRate, appNow);
+  const estimatedOdometer = computeEstimatedOdometer(latestOdometer, forecastDailyKmRate, appNow, zone);
 
   // Validate tab param
   const activeTab = tab === 'calc' ? 'calc' : 'history';
