@@ -57,6 +57,25 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || showDate || isTestMode()) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      clearTimeout(timer);
+      const now = new Date();
+      setOccurredAt(toDateTimeLocalValue(now));
+      timer = setTimeout(tick, 60000 - (+now % 60000));
+    }
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('pageshow', tick);
+    };
+  }, [isOpen, showDate]);
+
   // Update occurredAt when AppNow changes in TEST mode (e.g., after simulation)
   useEffect(() => {
     if (isOpen && isTestMode()) {
@@ -212,6 +231,9 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
 
           <div className="form-field">
             <label htmlFor="mileageKm">{RU.mileageForm.mileageLabel}</label>
+            <p className="form-field-hint" id="readingHint">
+              {t('Введите показание одометра. Это можно сделать в любое время дня')}
+            </p>
             <input
               ref={mileageInputRef}
               id="mileageKm"
@@ -224,7 +246,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
               disabled={isSubmitting}
               placeholder={RU.mileageForm.mileagePlaceholder}
               className="mileage-input"
-              aria-describedby={lastMileageKm !== null ? 'mileageGainPreview' : undefined}
+              aria-describedby={lastMileageKm !== null ? 'readingHint mileageGainPreview' : 'readingHint'}
             />
             {lastMileageKm !== null && <button type="button" className="btn-secondary" disabled={isSubmitting}
               onClick={() => setMileageKm(String(lastMileageKm))}>{t('Пробег не изменился')}</button>}
@@ -267,12 +289,13 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
                   className="toggle-button"
                   disabled={isSubmitting}
                 >
-                  {showDate ? '✓' : '○'} {RU.mileageForm.changeDate}
+                  {showDate ? t('Вернуть текущее время') :
+                    <>{t('Сегодня')}, {occurredAt.slice(11, 16)} · {t('Изменить')}</>}
                 </button>
                 {showDate && (
                   <div style={{ marginTop: 'var(--sp-2, 0.5rem)' }}>
                     <input
-                      type="datetime-local"
+                      type="datetime-local" required aria-label={t('Дата и время замера')}
                       value={occurredAt}
                       onChange={(e) => setOccurredAt(e.target.value)}
                       disabled={isSubmitting}

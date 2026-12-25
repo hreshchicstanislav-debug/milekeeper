@@ -10,7 +10,8 @@ import { getRlsClientAndUserId } from '../supabase/rlsServerClient';
 import { TAGS } from '../cache/tags';
 import type { OdometerEntry, OdometerEntryInput } from '../db/types';
 import { logMileageQuery } from '../dev/mileageDiagnostics';
-import { resolveNewReadingTime } from '../mileage/readingChronology';
+import { cache } from 'react';
+import { pickMaxReading, resolveNewReadingTime } from '../mileage/readingChronology';
 
 /**
  * List odometer entries, ordered by occurred_at descending
@@ -35,9 +36,13 @@ async function _listOdometerEntries(limit?: number): Promise<OdometerEntry[]> {
   return entries;
 }
 
+// React memoizes only within this server render. The list and its maximum
+// must use the same snapshot, even when a new reading arrives mid-render.
+const renderReadings = cache(() => _listOdometerEntries());
+
 export async function listOdometerEntries(limit?: number): Promise<OdometerEntry[]> {
   // IMPORTANT: This function fetches via RLS client (cookies) and must NOT be wrapped in unstable_cache.
-  return await _listOdometerEntries(limit);
+  return limit === undefined ? renderReadings() : _listOdometerEntries(limit);
 }
 
 /**
@@ -121,7 +126,9 @@ export async function getMaxMileageEntry(screenName?: string): Promise<OdometerE
   // Always bypass cache to ensure fresh data
   // This is critical for accurate current mileage display across all pages
   // The performance impact is minimal as this is a simple query with LIMIT 1
-  const result = await _getMaxMileageEntry();
+  const result = screenName === 'Home' || screenName === 'ItemsList'
+    ? pickMaxReading(await renderReadings())
+    : await _getMaxMileageEntry();
   
   // Diagnostic logging (only in dev/preview or when NEXT_PUBLIC_DIAGNOSTICS=1)
   if (screenName) {

@@ -110,9 +110,15 @@ export function calcServiceStatus(input: CalcInput): ServiceStatusResult {
     estimatedKm !== actual
       ? estimatedKm
       : null;
-  const basis = measured ?? estimate;
+  const disputed = !!lastEvent.review || (actual !== null && actual < lastEvent.mileage_km &&
+    !!input.latestOdometerAt && Date.parse(input.latestOdometerAt) >= Date.parse(lastEvent.occurred_at));
+  const basis = disputed ? null : measured ?? estimate;
   const km = item.interval_km && basis !== null ? metric('km', limit - basis, limit) : null;
-  const needsReading = !!item.interval_km && !km;
+  const needsReading = !!item.interval_km && !km && !disputed;
+  if (!time && disputed) return {
+    ...unknown, needsReading, approximateLimit,
+    why: approximateLimit ? 'Уточнить пробег замены' : 'Сверьте пробег замены',
+  };
   if (!time && !km)
     return { ...unknown, needsReading, approximateLimit, why: 'Обновите пробег для уточнения' };
   const projectedDue =

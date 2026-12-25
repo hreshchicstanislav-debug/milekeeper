@@ -93,5 +93,5 @@ exports.createFixture = function createFixture(options = {}) {
         }
         res.end(JSON.stringify(data));
     });
-    return { server, session, id, items, setAuthScenario(name) { authScenario = name; }, ...(options.mutable ? { setScenario } : {}) };
+    return { server, session, id, items, failTable(table) { failedTable = table; }, setAuthScenario(name) { authScenario = name; }, ...(options.mutable ? { setScenario } : {}) };
 };

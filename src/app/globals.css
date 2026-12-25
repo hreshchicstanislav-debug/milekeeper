@@ -3833,3 +3833,35 @@ p {
   white-space: normal; overflow-wrap:anywhere; line-height:1.35;
 }
 .segmented button {white-space:normal;min-width:0;overflow-wrap:anywhere;}
+
+.review-note {
+  padding: .75rem;
+  border-radius: 12px;
+  line-height: 1.45;
+  font-size: .9rem;
+  color: #483412;
+  background: #fff6e2;
+  overflow-wrap: anywhere;
+}
+.review-note p { margin: .4rem 0; }
+.review-note a { display: inline-flex; align-items: center; min-height: 44px; color: #154f89; }
+.item-history-row:target { border-color: #b6812d; }
+.item-history-row .mk-editor summary { min-height: 44px; }
+.history-more { display: flex; justify-content: center; margin: .75rem auto; padding: .8rem; }
+:is(.nav-item, .item-details-page-back):has([data-pending=true]),
+.service-item-row[data-pending=true] { background-color: #e6effb; }
+[data-pending=true]::after {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  background: #2465bc;
+  opacity: 0;
+  animation: pending-line .18s .12s forwards;
+  z-index: 120;
+}
+@keyframes pending-line { to { opacity: 1; } }
+.nav-item > [data-pending=true] { position: absolute; }

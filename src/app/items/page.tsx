@@ -1,3 +1,4 @@
+import { reviewedEvent } from '@/lib/service/replacementMileage';
 import { listServiceItems, listLastServiceEventsForItems } from '@/lib/actions/serviceActions';
 import { getMaxMileageEntry, listOdometerEntries } from '@/lib/actions/odometerActions';
 import { calcServiceStatus } from '@/lib/service/calcServiceStatus';
@@ -19,6 +20,7 @@ export default async function ItemsPage() {
   // Start DB profiler scope (dev-only)
   const profiler = startRequestScope('items');
   
+  const zonePromise = getServiceZone();
   // Load independent data in parallel (with timing)
   const itemsP = time('items:load-items', () => 
     profiler.wrap('service:items:list', () => listServiceItems())
@@ -45,7 +47,7 @@ export default async function ItemsPage() {
   
   // Use canonical AppNow for all time-based calculations (TEST mode uses stored AppNow, LIVE uses real time)
   const appNow = await getServerNow();
-  const zone = await getServiceZone();
+  const zone = await zonePromise;
 
   // TO-BE: Compute daily mileage rate (30 elapsed days with a sparse-history anchor)
   const dailyRateResult = calculateDailyMileageRateToBe(odometerEntries, appNow);
@@ -57,7 +59,7 @@ export default async function ItemsPage() {
   const currentMileage = estimatedOdometer.estimatedKm;
 
   const itemsWithStatus = items.map((item) => {
-    const lastEvent = lastEventsMap[item.id] || null;
+    const lastEvent = reviewedEvent(odometerEntries, lastEventsMap[item.id]);
     const statusResult = calcServiceStatus({
       serviceItem: item,
       latestOdometerMileageKm: estimatedOdometer.lastActualKm,

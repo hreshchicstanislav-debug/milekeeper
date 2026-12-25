@@ -1,3 +1,5 @@
+import { reviewedEvent } from '@/lib/service/replacementMileage';
+import { listOdometerEntries } from '@/lib/actions/odometerActions';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRlsClientAndUserId } from '@/lib/supabase/rlsServerClient';
 import type { ServiceEvent } from '@/lib/db/types';
@@ -53,8 +55,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const readings = data?.length ? await listOdometerEntries() : [];
     return NextResponse.json(
-      { ok: true, events: (data || []) as ServiceEvent[] },
+      { ok: true, events: ((data || []) as ServiceEvent[]).map(event => reviewedEvent(readings, event)) },
       {
         status: 200,
         headers: {

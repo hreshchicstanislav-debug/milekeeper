@@ -11,14 +11,22 @@ import { useCopy } from '@/lib/i18n/client';
 
 export function useReplacement(active: boolean) {
   const [entries, setEntries] = useState<OdometerEntry[]>([]);
-  const [date, setDate] = useState('');
+  const [date, setLocalDate] = useState('');
+  const [instant, setInstant] = useState<Date | null>(null);
+  function setDate(value: string) {
+    setInstant(null);
+    setLocalDate(value);
+  }
   const [manual, setManual] = useState<string | null>(null);
   const { locale } = useCopy();
   useEffect(() => {
     if (!active) return;
     let current = true;
     setManual(null);
-    setDate(toDateTimeLocalValue(getAppNow()));
+    // Keep sub-minute precision until the owner actually edits the date.
+    const opened = getAppNow();
+    setInstant(opened);
+    setLocalDate(toDateTimeLocalValue(opened));
     setEntries([]);
     listOdometerEntries()
       .then((rows) => {
@@ -31,7 +39,7 @@ export function useReplacement(active: boolean) {
       current = false;
     };
   }, [active]);
-  const at = date ? fromDateTimeLocalValue(date) : new Date(NaN);
+  const at = instant ?? (date ? fromDateTimeLocalValue(date) : new Date(NaN));
   const suggestion = active && manual === null && date ? suggestMileage(entries, at, getAppNow()) : null;
   const source = suggestion?.mileageSource ?? 'manual';
   const label =

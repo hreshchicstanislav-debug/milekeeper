@@ -90,7 +90,12 @@ let browser, app, fixture;
     await page.locator('.getting-started[data-step="replacement"]').waitFor();
     await page.getByRole('link', { name: en ? 'Record last replacement' : 'Указать последнюю замену', exact: true }).click();
     await page.getByRole('button', { name: en ? 'Record replacement' : 'Отметить замену', exact: true }).click();
+    // A lower historical mileage is valid only before the 120,000 reading.
     await dialog.getByPlaceholder(en ? 'Enter odometer reading' : 'Введите пробег').fill('115000');
+    await dialog.locator('[role=alert]').waitFor();
+    await dialog.locator('.toggle-button').nth(1).click();
+    await dialog.locator('input[type=datetime-local]').fill('2025-12-01T12:00');
+    await dialog.locator('[role=alert]').waitFor({ state: 'detached' });
     await dialog.getByRole('button', { name: en ? 'Save' : 'Сохранить', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     await page.goto(home(locale)); await page.locator('.getting-started[data-step="history"]').waitFor();

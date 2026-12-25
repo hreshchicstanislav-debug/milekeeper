@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ pathname: '/en/login', refresh: vi.fn(), oauth: vi.fn(), assign: vi.fn(), pushState: vi.fn(), store: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock('next/link', () => ({ default: (props: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} /> }));
+vi.mock('next/link', () => ({ useLinkStatus: () => ({ pending: false }), default: (props: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} /> }));
 vi.mock('@/lib/supabase/browserClient', () => ({ createBrowserClient: () => ({ auth: { signInWithOAuth: mocks.oauth } }) }));
 import { LocaleProvider } from '@/lib/i18n/client';
 import LanguageSwitcher from '../LanguageSwitcher';

@@ -54,3 +54,13 @@ export function pickLatestReading<T extends { occurred_at: string; mileage_km: n
   }
   return latest;
 }
+
+// Match ORDER BY mileage_km DESC, occurred_at DESC even for legacy backdated rows.
+export function pickMaxReading<T extends { occurred_at: string; mileage_km: number }>(entries: readonly T[]) {
+  let max: T | null = null;
+  for (const row of entries) {
+    if (!max || row.mileage_km > max.mileage_km ||
+        (row.mileage_km === max.mileage_km && Date.parse(row.occurred_at) > Date.parse(max.occurred_at))) max = row;
+  }
+  return max;
+}

@@ -1,4 +1,4 @@
-import type { MileageSource, OdometerEntry } from '../db/types';
+import type { MileageSource, OdometerEntry, ServiceEvent } from '../db/types';
 import { calculateDailyMileageRateToBe, DAY, readingsAt } from './dailyMileageRateToBe';
 
 export function suggestMileage(
@@ -27,12 +27,42 @@ export function suggestMileage(
   return km < 0 ? null : { mileageKm: km, mileageSource: 'estimated' };
 }
 
+type Anchor = { at: number; km: number };
+export type ReplacementReview = {
+  lo?: Anchor;
+  hi?: Anchor;
+  suggested: number | null;
+  approximate: boolean;
+};
+
+// Only facts constrain a replacement. Do not extrapolate a disputed estimate.
+function bounds(entries: OdometerEntry[], at: Date) {
+  let lo: Anchor | undefined, hi: Anchor | undefined;
+  for (const entry of entries) {
+    const time = Date.parse(entry.occurred_at);
+    if (time <= +at && (!lo || time > lo.at)) lo = { at: time, km: entry.mileage_km };
+    if (time >= +at && (!hi || time < hi.at)) hi = { at: time, km: entry.mileage_km };
+  }
+  return { lo, hi };
+}
+
+export function reviewReplacement(entries: OdometerEntry[], event: ServiceEvent): ReplacementReview | null {
+  const at = new Date(event.occurred_at);
+  const { lo, hi } = bounds(entries, at);
+  if (!(lo && event.mileage_km < lo.km) && !(hi && event.mileage_km > hi.km)) return null;
+  const approximate = event.mileage_source === 'estimated' || event.mileage_source === 'interpolated';
+  const suggested = approximate && lo && hi && hi.km >= lo.km
+    ? Math.round(lo.km + (hi.km - lo.km) * (+at - lo.at) / (hi.at - lo.at || 1))
+    : null;
+  return { lo, hi, suggested, approximate };
+}
+
+export function reviewedEvent(entries: OdometerEntry[], event?: ServiceEvent | null) {
+  return event ? { ...event, review: reviewReplacement(entries, event) } : null;
+}
+
 export function replacementConflict(entries: OdometerEntry[], at: Date, km: number, locale: 'ru' | 'en') {
-  const points = entries
-    .map((e) => ({ at: Date.parse(e.occurred_at), km: e.mileage_km }))
-    .sort((a, b) => a.at - b.at);
-  const lo = points.filter((p) => p.at <= +at).at(-1);
-  const hi = points.find((p) => p.at >= +at);
+  const { lo, hi } = bounds(entries, at);
   if (!(lo && km < lo.km) && !(hi && km > hi.km)) return null;
   const en = locale === 'en';
   const format = new Intl.DateTimeFormat(en ? 'en-GB' : 'ru-RU', { dateStyle: 'medium', timeStyle: 'short' });

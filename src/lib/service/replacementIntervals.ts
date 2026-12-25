@@ -89,14 +89,15 @@ export interface ItemHistoryRow<T extends HistoryEvent> {
  */
 export function buildItemHistory<T extends HistoryEvent>(
   events: readonly T[],
-  options: { isReplacement?: (event: T) => boolean } = {}
+  options: { isReplacement?: (event: T) => boolean; visible?: number } = {}
 ): { rows: ItemHistoryRow<T>[]; hasMore: boolean } {
-  const hasMore = events.length > ITEM_HISTORY_VISIBLE_LIMIT;
+  const visible = options.visible ?? ITEM_HISTORY_VISIBLE_LIMIT;
+  const hasMore = events.length > visible;
   const intervals = computeReplacementIntervals(events, {
     isReplacement: options.isReplacement,
-    complete: events.length < ITEM_HISTORY_FETCH_LIMIT,
+    complete: !hasMore,
   });
-  const rows = events.slice(0, ITEM_HISTORY_VISIBLE_LIMIT).map((event) => ({
+  const rows = events.slice(0, visible).map((event) => ({
     event,
     interval: intervals.get(event.id) ?? { kind: 'unknown' as const },
   }));

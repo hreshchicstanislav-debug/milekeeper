@@ -2,19 +2,17 @@
 
 import { useCopy } from '@/lib/i18n/client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
+import PendingLink from '@/app/components/PendingLink';
 import { LocalDateTime } from '@/app/components/LocalDateTime';
 import type { ServiceItem, ServiceEvent } from '@/lib/db/types';
 import MarkReplacementButton from '@/app/components/MarkReplacementButton';
 import ItemHistoryList from '@/app/components/ItemHistoryList';
-import { ITEM_HISTORY_FETCH_LIMIT } from '@/lib/service/replacementIntervals';
 import AddServiceItemForm from '@/app/components/AddServiceItemForm';
 import { formatInterval, formatServiceTimeFromSignedDays as formatTime } from '@/lib/format/formatServiceTime';
 import { calcServiceStatus } from '@/lib/service/calcServiceStatus';
 import type { EstimatedOdometerResult } from '@/lib/service/estimatedOdometer';
-import { logMileageComparison } from '@/lib/dev/mileageDiagnostics';
 import { getAppNow } from '@/lib/appNow';
 
 interface ItemDetailsPageClientProps {
@@ -23,7 +21,8 @@ interface ItemDetailsPageClientProps {
   latestOdometer: any;
   /** Estimated current odometer — used for forecasts and forecast UI */
   estimatedOdometer: EstimatedOdometerResult;
-  lastEvent?: any;
+  history: ServiceEvent[];
+  visible: number;
   dailyKmRate?: number | null;
   initialTab?: 'history' | 'calc';
 }
@@ -32,134 +31,37 @@ export default function ItemDetailsPageClient({
   item,
   latestOdometer,
   estimatedOdometer,
-  lastEvent: propLastEvent,
+  history,
+  visible,
   dailyKmRate = null,
   initialTab = 'history',
 }: ItemDetailsPageClientProps) {
-  const { RU, t, formatNumber, path, systemText, errorMessageText } = useCopy();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [history, setHistory] = useState<ServiceEvent[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { RU, t, formatNumber, path, systemText } = useCopy();
   const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'history' | 'calc'>(initialTab);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const [activeTab, setTab] = useState(initialTab);
   const itemDetailsBodyRef = useRef<HTMLDivElement>(null);
-
-  // Load history on mount and when tab changes
-  useEffect(() => {
-    if (activeTab === 'history') {
-      loadHistory();
-    }
-  }, [activeTab, item.id]);
-
-  // No mount-time or visibilitychange refresh here.
-  // This route is `export const dynamic = 'force-dynamic'`, so every navigation to it
-  // already runs the server component against the database. The removed effect fired a
-  // `router.replace('?_t=...')` plus a `router.refresh()` on every mount and on every
-  // return to the app, which meant three full server renders per tap.
-
-  // Update URL when tab changes (only if different from current URL)
-  useEffect(() => {
-    const currentTab = searchParams.get('tab') || 'history';
-    // Only update URL if activeTab differs from URL param
-    if (activeTab !== currentTab) {
-      const params = new URLSearchParams();
-      if (activeTab === 'calc') {
-        params.set('tab', 'calc');
-      }
-      const newUrl = `/items/${item.id}${params.toString() ? `?${params.toString()}` : ''}`;
-      router.replace(path(newUrl), { scroll: false });
-    }
-  }, [activeTab, item.id, router]); // Removed searchParams from dependencies to break the loop
-
-  const loadHistory = async (force = false) => {
-    // One record more than shown: it supplies the predecessor of the oldest visible row.
-    const limit = ITEM_HISTORY_FETCH_LIMIT;
-    const key = `${item.id}:${limit}`;
-
-    // Cancel previous request if any
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
-    abortControllerRef.current = new AbortController();
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch(`/api/service-events?itemId=${encodeURIComponent(item.id)}&limit=${limit}`, {
-        signal: abortControllerRef.current.signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load history: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      if (!data.ok) {
-        throw new Error(data.error || 'Failed to load history');
-      }
-
-      setHistory(data.events || []);
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        return; // Request was cancelled, ignore
-      }
-      setError(err.message || 'Failed to load history');
-      console.error('[ItemDetailsPageClient] Load history error:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleMarkReplacementSuccess = () => {
-    // Refresh history and navigate back or refresh
-    loadHistory(true);
-    router.refresh();
-  };
-
-  const handleOpenSettings = () => {
-    // Open edit form modal
-    setEditingItem(item);
-  };
-
-  const handleRefresh = () => {
-    void loadHistory(true);
-    router.refresh();
-  };
+  // Both tabs already have the same fresh, RLS-scoped server snapshot.
+  function setActiveTab(tab: 'history' | 'calc') {
+    setTab(tab);
+    const url = new URL(location.href);
+    if (tab === 'calc') url.searchParams.set('tab', tab);
+    else url.searchParams.delete('tab');
+    url.hash = '';
+    window.history.replaceState(null, '', url);
+    itemDetailsBodyRef.current?.scrollTo(0, 0);
+  }
+  const handleRefresh = () => setEditingItem(null);
 
   // Show only relevant interval based on measurement_mode
   const intervals: string[] = [];
   if (item.interval_km) intervals.push(RU.items.everyKm.replace('{value}', formatNumber(item.interval_km)));
   if (item.interval_days || item.interval_months) intervals.push(systemText(formatInterval(item.interval_months ?? 0,item.interval_days ?? 0)));
 
-  // Get last event: from prop, or from history if available
-  const lastEvent = propLastEvent ?? null;
+  // The first entry and displayed history come from the same response.
+  const lastEvent = history[0] ?? null;
 
   // Calculate status using helper (forecasts run on the estimated odometer)
   const currentMileage = estimatedOdometer.estimatedKm;
-  
-  // Diagnostic logging: log what we received from server component
-  useEffect(() => {
-    if (latestOdometer) {
-      // Log the record we received (for comparison with Home page logs)
-      logMileageComparison(
-        `ItemDetails:${item.title}`,
-        { query: 'getMaxMileageEntry (server component)', mileage: latestOdometer.mileage_km },
-        { query: 'latestOdometer prop (client component)', mileage: latestOdometer.mileage_km }
-      );
-    } else {
-      // Log if we received null
-      logMileageComparison(
-        `ItemDetails:${item.title}`,
-        { query: 'getMaxMileageEntry (server component)', mileage: null },
-        { query: 'latestOdometer prop (client component)', mileage: null }
-      );
-    }
-  }, [latestOdometer, item.title]);
   
   const statusResult = calcServiceStatus({
     serviceItem: item,
@@ -190,8 +92,8 @@ export default function ItemDetailsPageClient({
         {/* Sticky Header */}
         <div className="item-details-page-header">
         <div className="item-details-page-header-row">
-          <Link href={path('/items')} className="item-details-page-back">
-            ←
+          <Link href={path('/items')} aria-label={RU.nav.items} className="item-details-page-back">
+            <PendingLink />←
           </Link>
           <div className="item-details-page-title-wrapper">
             <h1 className="item-details-page-title">{item.title}</h1>
@@ -225,14 +127,10 @@ export default function ItemDetailsPageClient({
         {activeTab === 'history' ? (
           <div className="item-history">
             <h3 className="item-history-title">{RU.items.historyTitle}</h3>
-            {isLoading ? (
-              <div className="item-history-loading">{t("Загрузка…")}</div>
-            ) : error ? (
-              <div className="item-history-error">{errorMessageText(error)}</div>
-            ) : history.length === 0 ? (
+            {history.length === 0 ? (
               <div className="item-history-empty">{RU.items.historyEmpty}</div>
             ) : (
-              <ItemHistoryList events={history} onChange={handleRefresh} />
+              <ItemHistoryList visible={visible} events={history} onChange={handleRefresh} />
             )}
           </div>
         ) : (
@@ -329,6 +227,9 @@ export default function ItemDetailsPageClient({
               </div>
             )}
 
+            {lastEvent?.review && <button type="button" className="toggle-button" onClick={() => setActiveTab('history')}>
+              {lastEvent.review.approximate ? t('Уточнить пробег замены') : t('Сверьте пробег замены')}
+            </button>}
             {(statusResult.projectedDue || statusResult.needsReading) && <p>{t('Обновите пробег для уточнения')}</p>}
             {item.interval_days && !item.interval_months ? <small>{t('Интервал в днях учитывает 29 февраля.')}</small> : null}
             {/* Primary metric (limiting factor) */}
@@ -393,7 +294,7 @@ export default function ItemDetailsPageClient({
       <div className="item-details-page-footer">
         <button
           type="button"
-          onClick={handleOpenSettings}
+          onClick={() => setEditingItem(item)}
           className="btn btn-secondary"
         >
           {RU.items.settingsButton}
@@ -406,7 +307,7 @@ export default function ItemDetailsPageClient({
             lastReadingAt={latestOdometer?.occurred_at ?? null}
             disabled={!latestOdometer}
             disabledHint={RU.items.noMileageHint}
-            onSuccess={handleMarkReplacementSuccess}
+            onSuccess={() => setActiveTab('history')}
           />
         </div>
       </div>

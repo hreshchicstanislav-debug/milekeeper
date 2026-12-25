@@ -8,7 +8,7 @@ import ModalSheet from './ModalSheet';
 import { useState, useRef, useEffect } from 'react';
 import { addServiceEvent } from '@/lib/actions/serviceActions';
 import { parseMileageInput, trimWhitespace } from '@/lib/utils/numberFormat';
-import { toDateTimeLocalValue, fromDateTimeLocalValue } from '@/lib/time/datetimeLocal';
+
 import { LocalDateTime } from './LocalDateTime';
 
 // Hook for swipe-to-close gesture
@@ -236,7 +236,6 @@ export default function AddServiceEventForm({
       setMileageKm(null);
       request.current = null;
       setNote('');
-      setOccurredAt(toDateTimeLocalValue(new Date()));
       setShowDate(false);
       setShowNote(false);
       setError(null);
@@ -278,7 +277,6 @@ export default function AddServiceEventForm({
       setMileageKm(null);
       request.current = null;
       setNote('');
-      setOccurredAt(toDateTimeLocalValue(new Date()));
       setShowDate(false);
       setShowNote(false);
       
@@ -306,7 +304,7 @@ export default function AddServiceEventForm({
       } else if (errorMessage.includes('Mileage required')) {
         setError(RU.items.serviceEvent.errorMileageRequired);
       } else {
-        setError(errorMessage);
+        setError(RU.items.serviceEvent.errorFailedToAdd);
       }
     } finally {
       setIsSubmitting(false);

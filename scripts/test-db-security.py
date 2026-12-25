@@ -82,6 +82,7 @@ def main():
 
             run(psql + ['-f', str(ROOT / 'supabase/tests/mk02.sql')])
             run(psql + ['-f', str(ROOT / 'supabase/tests/mk03.sql')])
+            run(psql + ['-f', str(ROOT / 'supabase/tests/mk04.sql')])
             run(psql + ['-c','CREATE DATABASE mk_clean;'])
             clean = psql.copy()
             clean[clean.index('-d') + 1] = 'mk_clean'

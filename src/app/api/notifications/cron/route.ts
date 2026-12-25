@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/adminClient';
 import { live, matches, targets, deliver, type Target } from '@/lib/notifications/server';
-import { localTime, plan, type Notice, type Receipt, type Preferences } from '@/lib/notifications/plan';
+import { localTime, plan, sameCycle, type Notice, type Receipt, type Preferences } from '@/lib/notifications/plan';
 
 export const maxDuration = 240;
 type Account = Preferences & { user_id: string };
@@ -26,21 +26,20 @@ const same = (a: Claim, b: Pick<Notice, 'cycle' | 'stage' | 'slot'>) =>
 async function sendFor(user: string, target: Target, stats: Stats) {
   const db = createAdminClient();
   async function reload(claims: Claim[] = [], original: Receipt[] = []) {
+    async function rows(table: 'odometer_entries' | 'service_events' | 'service_items') {
+      const result = [];
+      for (;;) {
+        let query = db.from(table).select('*').eq('user_id', user);
+        if (table === 'service_items') query = query.eq('is_active', true);
+        else query = query.order('occurred_at', { ascending: false });
+        const { data } = await query.order('id').range(result.length, result.length + 499).throwOnError();
+        result.push(...data);
+        if (data.length < 500) return result;
+      }
+    }
     const [prefs, readings, items, events] = await Promise.all([
       db.from('mk_preferences').select('*').eq('user_id', user).single().throwOnError(),
-      db
-        .from('odometer_entries')
-        .select('*')
-        .eq('user_id', user)
-        .order('occurred_at', { ascending: false })
-        .throwOnError(),
-      db.from('service_items').select('*').eq('user_id', user).eq('is_active', true).throwOnError(),
-      db
-        .from('service_events')
-        .select('*')
-        .eq('user_id', user)
-        .order('occurred_at', { ascending: false })
-        .throwOnError(),
+      rows('odometer_entries'), rows('service_items'), rows('service_events'),
     ]);
     const history: Receipt[] = [];
     // A truncated journal would resurrect old stages. Read past the REST page limit.
@@ -66,14 +65,14 @@ async function sendFor(user: string, target: Target, stats: Stats) {
         : [h],
     );
     const now = new Date();
-    const due = plan(prefs.data, now, readings.data, items.data, events.data, prior);
+    const due = plan(prefs.data, now, readings, items, events, prior);
     // Retire old retries after a change between ticks. Do not cancel on a time gate or backoff.
     if (!claims.length && localTime(now, prefs.data.zone) >= prefs.data.send_at.slice(0, 5)) {
       const pending = history.filter((h) => h.state === 'retry');
       if (pending.length) {
-        const current = plan(prefs.data, now, readings.data, items.data, events.data, []);
+        const current = plan(prefs.data, now, readings, items, events, []);
         for (const h of pending) {
-          if (current.some((n) => n.cycle === h.cycle && n.stage === h.stage)) continue;
+          if (current.some((n) => sameCycle(n.cycle, h.cycle) && n.stage === h.stage)) continue;
           const { count } = await db
             .from('mk_delivery')
             .update({ state: 'cancelled', retry_at: null, updated_at: now.toISOString() }, { count: 'exact' })

@@ -4,6 +4,7 @@ import { stripLocale } from '@/lib/i18n/routing';
 import { useCopy } from '@/lib/i18n/client';
 
 import Link from 'next/link';
+import PendingLink from './PendingLink';
 import { useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 
@@ -41,6 +42,7 @@ export default function BottomNav() {
             aria-current={isActive ? 'page' : undefined}
             className={`nav-item ${isActive ? 'active' : ''}`}
           >
+            <PendingLink />
             <span className="nav-icon">{item.icon}</span>
             <span className="nav-label">{item.label}</span>
           </Link>
