@@ -1,5 +1,15 @@
 /** English copy keyed by the original Russian system text. Never apply to user data. */
 export const EN = {
+  'Введите показание одометра. Это можно сделать в любое время дня': 'Enter the odometer reading at any time of day.',
+  'Сегодня': 'Today', 'Вернуть текущее время': 'Use current time',
+  'Уточнить пробег замены': 'Review replacement mileage', 'Сверьте пробег замены': 'Check replacement mileage',
+  'Оценка не совпадает с показаниями одометра.': 'The estimate conflicts with the odometer readings.',
+  'Сверьте запись с показаниями одометра.': 'Check the recorded mileage against the odometer readings.',
+  'По времени между замерами': 'Based on elapsed time between readings',
+  'Принять оценку': 'Accept estimate', 'Позже': 'Later',
+  'Введите фактический пробег в пределах показаний.': 'Enter the actual mileage within the reading limits.',
+  'Данные изменились или нет связи. Проверьте запись и повторите попытку.': 'Data changed or connection lost. Check the entry and retry.',
+  'Показать ещё': 'Show more', 'Дата и время замера': 'Reading date and time',
   'Удалить эту замену?':'Delete this replacement?', 'Примечание':'Note',
   'Проверьте данные и повторите попытку':'Check the values and try again',
   'Пора менять':'Service due', 'Добавьте пробег':'Add an odometer reading',

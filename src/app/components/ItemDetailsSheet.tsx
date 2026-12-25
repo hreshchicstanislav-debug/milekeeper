@@ -575,6 +575,9 @@ export default function ItemDetailsSheet({
               </div>
             )}
 
+            {lastEvent?.review && <button type="button" className="toggle-button" onClick={() => setActiveTab('history')}>
+              {lastEvent.review.approximate ? t('Уточнить пробег замены') : t('Сверьте пробег замены')}
+            </button>}
             {(statusResult.projectedDue || statusResult.needsReading) && <p>{t('Обновите пробег для уточнения')}</p>}
             {item.interval_days && !item.interval_months ? <small>{t('Интервал в днях учитывает 29 февраля.')}</small> : null}
             {/* Primary metric (limiting factor) */}

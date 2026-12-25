@@ -1,3 +1,4 @@
+import { reviewedEvent } from '@/lib/service/replacementMileage';
 import { getCopy } from '@/lib/i18n/server';
 import { getMaxMileageEntry, listOdometerEntries } from '@/lib/actions/odometerActions';
 import { listServiceItems, listLastServiceEventsForItems } from '@/lib/actions/serviceActions';
@@ -74,7 +75,7 @@ function logDevGuestModeOnce() {
 }
 
 export default async function Home() {
-  const { RU, t, formatNumber } = await getCopy();
+  const { RU, t, formatNumber, path } = await getCopy();
   // Start DB profiler scope (dev-only)
   const profiler = startRequestScope('home');
   logDevGuestModeOnce();
@@ -82,6 +83,7 @@ export default async function Home() {
   // Total timing for all data loading (dev-only)
   const totalStart = process.env.NODE_ENV !== 'production' ? performance.now() : 0;
 
+  const zonePromise = getServiceZone();
   const devGuestEnabled = isDevGuestEnabled();
   let maxMileageEntry: Awaited<ReturnType<typeof getMaxMileageEntry>> = null;
   let odometerEntries: Awaited<ReturnType<typeof listOdometerEntries>> = [];
@@ -147,7 +149,7 @@ export default async function Home() {
 
   // Use canonical AppNow for all time-based calculations (TEST mode uses stored AppNow, LIVE uses real time)
   const appNow = await getServerNow();
-  const zone = await getServiceZone();
+  const zone = await zonePromise;
 
   // TO-BE: Compute daily mileage rate (30 elapsed days with a sparse-history anchor)
   const dailyRateResult = calculateDailyMileageRateToBe(odometerEntries, appNow);
@@ -176,7 +178,7 @@ export default async function Home() {
 
   // Compute status for each service item using new helper
   const itemsWithStatus: ServiceItemWithStatus[] = serviceItems.map((item) => {
-    const lastEvent = lastEventsMap[item.id] ?? null;
+    const lastEvent = reviewedEvent(odometerEntries, lastEventsMap[item.id]);
     
     // Use new calcServiceStatus helper with dailyKmRate for forecasting
     // Pass appNow (canonical AppNow) instead of new Date() for time-based calculations
@@ -394,6 +396,17 @@ export default async function Home() {
             />
           </div>
         )}
+
+        {itemsWithStatus.map(({ item, lastEvent }) => lastEvent?.review && (
+          <div className="review-note" key={lastEvent.id}>
+            <strong>{item.title}</strong> · <LocalDateTime iso={lastEvent.occurred_at} />
+            <p>{lastEvent.review.approximate ? t('Оценка не совпадает с показаниями одометра.') :
+              t('Сверьте запись с показаниями одометра.')}</p>
+            <Link href={path(`/items/${item.id}`) + '#event-' + lastEvent.id}>
+              {lastEvent.review.approximate ? t('Уточнить пробег замены') : t('Сверьте пробег замены')}
+            </Link>
+          </div>
+        ))}
 
         {/* Soon Maintenance Block - Conditional */}
         <HomeSoonMaintenanceBlock 

@@ -1,11 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { listOdometerEntries } from '@/lib/actions/odometerActions';
 import { replacementConflict } from '@/lib/service/replacementMileage';
 import { changeReplacement } from '@/lib/actions/serviceActions';
 import { toDateTimeLocalValue } from '@/lib/time/datetimeLocal';
-import { useState, useMemo } from 'react';
-import { useCopy } from '@/lib/i18n/client';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { useCopy, useHydrated } from '@/lib/i18n/client';
 import { LocalDateTime } from '@/app/components/LocalDateTime';
 import type { ServiceEvent } from '@/lib/db/types';
 import { buildItemHistory, type ReplacementInterval } from '@/lib/service/replacementIntervals';
@@ -19,13 +20,15 @@ import { buildItemHistory, type ReplacementInterval } from '@/lib/service/replac
  */
 export default function ItemHistoryList({
   events,
+  visible,
   onChange,
 }: {
   events: ServiceEvent[];
+  visible?: number;
   onChange?: () => void;
 }) {
-  const { RU, formatNumber } = useCopy();
-  const { rows, hasMore } = useMemo(() => buildItemHistory(events), [events]);
+  const { RU, formatNumber, t, path } = useCopy();
+  const { rows, hasMore } = useMemo(() => buildItemHistory(events, { visible }), [events, visible]);
 
   const intervalText = (interval: ReplacementInterval): string | null => {
     switch (interval.kind) {
@@ -43,10 +46,13 @@ export default function ItemHistoryList({
   return (
     <>
       <ul className="item-history-list">
-        {rows.map(({ event, interval }) => {
-          const text = intervalText(interval);
+        {rows.map(({ event, interval }, index) => {
+          const previous = events[index + 1];
+          const text = event.review || previous?.review ? null : intervalText(interval);
+          const approximate = [event, previous].some(row =>
+            row?.mileage_source === 'estimated' || row?.mileage_source === 'interpolated');
           return (
-            <li key={event.id} className="item-history-row">
+            <li id={`event-${event.id}`} key={event.id} className="item-history-row">
               <span className="item-history-date">
                 <LocalDateTime iso={event.occurred_at} />
               </span>
@@ -61,28 +67,45 @@ export default function ItemHistoryList({
                   className={`item-history-interval${interval.kind === 'interval' ? '' : ' item-history-interval-muted'}`}
                   data-interval={interval.kind}
                 >
-                  {text}
+                  {approximate && '≈ '}{text}
                 </span>
               )}
             </li>
           );
         })}
       </ul>
-      {hasMore && <div className="item-history-hint">{RU.items.showAllHistoryHint}</div>}
+      {hasMore && (visible ?
+        <Link className="btn-secondary history-more" replace scroll={false} prefetch={false}
+          href={path('/items/' + events[0].service_item_id) + '?limit=' + (visible + 10)}>{t('Показать ещё')}</Link>
+        : <div className="item-history-hint">{RU.items.showAllHistoryHint}</div>)}
     </>
   );
 }
 
 function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: () => void }) {
-  const { t, locale } = useCopy();
+  const { t, locale, formatNumber, RU } = useCopy();
+  const hydrated = useHydrated();
+  const lock = useRef(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const review = event.review;
+  useEffect(() => {
+    const el = panel.current;
+    if (review && el && location.hash === '#event-' + event.id) el.open = true;
+  }, [event.id, review]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const initial = toDateTimeLocalValue(new Date(event.occurred_at));
-  async function save(form: FormData | null) {
-    if (busy || (!form && !confirm(t('Удалить эту замену?')))) return;
+  async function save(form: FormData | 'accept' | null) {
+    if (lock.current || (!form && !confirm(t('Удалить эту замену?')))) return;
+    lock.current = true;
     setBusy(true);
     setError('');
     try {
+      if (form === 'accept') {
+        await changeReplacement(event, 'accept');
+        changed();
+        return;
+      }
       const date = String(form?.get('at')),
         km = Number(form?.get('km'));
       const untouched = date === initial;
@@ -99,28 +122,45 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
         }
       }
       await changeReplacement(
-        event.id,
-        event.service_item_id,
+        event,
         form
           ? {
               occurredAt: untouched ? event.occurred_at : new Date(date).toISOString(),
               mileageKm: km,
               note: String(form.get('note')),
-              mileageSource:
-                untouched && km === event.mileage_km ? (event.mileage_source ?? 'manual') : 'manual',
             }
           : null,
       );
       changed();
     } catch {
-      setError(t('Проверьте данные и повторите попытку'));
+      setError(t('Данные изменились или нет связи. Проверьте запись и повторите попытку.'));
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
   return (
-    <details className="mk-editor" key={event.occurred_at + event.mileage_km + event.note}>
-      <summary>{t('Изменить')}</summary>
+    <details ref={panel} className="mk-editor" key={event.occurred_at + event.mileage_km + event.note}>
+      <summary>{review ? review.approximate ? t('Уточнить пробег замены') : t('Сверьте пробег замены') : t('Изменить')}</summary>
+      {review && <div className="review-note">
+        <p>{review.approximate ? t('Оценка не совпадает с показаниями одометра.') :
+          t('Сверьте запись с показаниями одометра.')}</p>
+        {[review.lo, review.hi].map((anchor, i) => anchor && <div key={i}>
+          <LocalDateTime iso={new Date(anchor.at).toISOString()} /> · {i ? '≤' : '≥'} {formatNumber(anchor.km)} {RU.common.km}
+        </div>)}
+        {review.suggested !== null && <>
+          <p>{t('По времени между замерами')}<br />
+            ≈ {formatNumber(event.mileage_km)} → <strong>≈ {formatNumber(review.suggested)} {RU.common.km}</strong>
+          </p>
+          <button className="btn-primary" type="button" disabled={busy} onClick={() => save('accept')}>
+            {t('Принять оценку')}
+          </button>
+        </>}
+        <button className="btn-secondary" type="button" disabled={busy}
+          onClick={() => { if (panel.current) panel.current.open = false; }}>{t('Позже')}</button>
+        <p>{t('Введите фактический пробег в пределах показаний.')}</p>
+      </div>}
+      {error && <p role="alert">{error}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -129,7 +169,7 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
       >
         <label>
           {t('Дата')}
-          <input name="at" required type="datetime-local" defaultValue={initial} />
+          <input name="at" required type="datetime-local" key={String(hydrated)} defaultValue={hydrated ? initial : ''} />
         </label>
         <label>
           {t('Пробег, км')}
@@ -145,7 +185,6 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
         <button className="btn-secondary" type="button" disabled={busy} onClick={() => save(null)}>
           {t('Удалить')}
         </button>
-        {error && <p role="alert">{error}</p>}
       </form>
     </details>
   );

@@ -2,7 +2,7 @@
 
 import { useCopy } from '@/lib/i18n/client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import AddServiceItemForm from '../components/AddServiceItemForm';
 import ItemDetailsSheet from '../components/ItemDetailsSheet';
@@ -26,6 +26,13 @@ export default function ItemsPageClient({ itemsWithLastEvent, latestOdometer, es
   const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
   const [pendingDetailsItemId, setPendingDetailsItemId] = useState<string | null>(null);
   const router = useRouter();
+  const [pending, navigate] = useTransition();
+  const [opening, setOpening] = useState('');
+  function openItem(id: string) {
+    if (pending && opening === id) return;
+    setOpening(id);
+    navigate(() => router.push(path(`/items/${id}`)));
+  }
   const hasMountedRef = useRef(false);
   const refreshCountRef = useRef(0);
   const savedScrollPositionRef = useRef<number>(0);
@@ -86,15 +93,17 @@ export default function ItemsPageClient({ itemsWithLastEvent, latestOdometer, es
                   className={`service-item-row clickable ${index === itemsWithLastEvent.length - 1 ? 'last' : ''}`}
                   onClick={() => {
                     // Navigate to item details page (mobile-first approach)
-                    router.push(path(`/items/${item.id}`));
+                    openItem(item.id);
                   }}
+                  data-pending={pending && opening === item.id || undefined}
+                  aria-busy={pending && opening === item.id || undefined}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       // Navigate to item details page
-                      router.push(path(`/items/${item.id}`));
+                      openItem(item.id);
                     }
                   }}
                 >

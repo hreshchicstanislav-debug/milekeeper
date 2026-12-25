@@ -1,4 +1,5 @@
 import type { OdometerEntry, ServiceEvent, ServiceItem } from '../db/types';
+import { reviewedEvent } from '../service/replacementMileage';
 import { calculateDailyMileageRateToBe } from '../service/dailyMileageRateToBe';
 import { computeEstimatedOdometer } from '../service/estimatedOdometer';
 import { calcServiceStatus } from '../service/calcServiceStatus';
@@ -32,6 +33,12 @@ export function localTime(now: Date, zone: string) {
     minute: '2-digit',
   }).format(now);
 }
+export function sameCycle(a: string, b: string) {
+  // Reading keys have two parts. Service keys also include event ID and mileage.
+  const suffix = a.lastIndexOf('/');
+  return a === b || (a.split('/').length === 4 && b.startsWith(a.slice(0, suffix + 1)));
+}
+
 export function plan(
   p: Preferences,
   now: Date,
@@ -52,29 +59,34 @@ export function plan(
   const notices: Notice[] = [];
   const en = p.locale === 'en';
   function add(cycle: string, stage: string, text: string, path: string, repeat?: number) {
+    // A correction keeps the event and timestamp. Read all legacy mileage suffixes,
+    // including pending retries, without modifying the journal.
+    const matches = (h: Receipt) => sameCycle(cycle, h.cycle);
     const prior = history
-      .filter((h) => h.cycle === cycle && h.state !== 'cancelled')
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      .filter((h) => matches(h) && h.state !== 'cancelled')
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
     const same = prior.find((h) => h.stage === stage);
     if (
       prior.some((h) => ['retry', 'failed'].includes(h.state) && h.retry_at && Date.parse(h.retry_at) > +now)
     )
       return;
-    const sent = prior.find(
-      (h) => h.state === 'sent' && (h.stage === stage || (stage === 'late' && h.stage === 'due')),
-    );
-    // A late acceptance of an old retry starts a new cooldown, even if its slot is weeks old.
-    if (sent && (!repeat || day - civilDay(new Date(sent.updated_at), p.zone) < repeat * DAY_MS)) return;
-    if (same?.state === 'sending' || same?.state === 'unknown') return;
+    // Start a fresh interval when uncertainty is recorded (including stale claims).
+    // Only a confirmed due suppresses late. One-shot stages never replay.
+    const last = prior.find(h =>
+      (h.stage === stage && (h.state === 'sent' || h.state === 'unknown')) ||
+      (stage === 'late' && h.stage === 'due' && h.state === 'sent'));
+    if (last && (!repeat || day - civilDay(new Date(last.updated_at), p.zone) < repeat * DAY_MS)) return;
+    if (same?.state === 'sending') return;
     if (same?.state === 'failed' && (!same.retry_at || same.slot >= slotDate)) return;
 
     if (retryOnly && !(same?.state === 'retry' && same.slot === slotDate)) return;
     if (
       history.some(
-        (h) => h.cycle === cycle && h.stage === stage && h.slot === slotDate && h.state === 'cancelled',
+        (h) => matches(h) && h.stage === stage && h.slot === slotDate && h.state !== 'retry',
       )
     )
       return;
+    if (same?.state === 'retry') cycle = same.cycle;
     const slot = same?.state === 'retry' ? same.slot : slotDate;
     notices.push({ cycle, stage, text, path: en ? '/en' + path : path, slot });
   }
@@ -111,7 +123,7 @@ export function plan(
       latest.set(e.service_item_id, e);
   }
   for (const item of items) {
-    const lastEvent = latest.get(item.id);
+    const lastEvent = reviewedEvent(readings, latest.get(item.id));
     if (!lastEvent || !item.is_active || Date.parse(lastEvent.occurred_at) > +forecastAt) continue;
     const result = calcServiceStatus({
       serviceItem: item,

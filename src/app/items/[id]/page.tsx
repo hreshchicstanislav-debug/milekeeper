@@ -1,6 +1,9 @@
 import { notFound } from 'next/navigation';
-import { listServiceItems, listLastServiceEventsForItems } from '@/lib/actions/serviceActions';
-import { getMaxMileageEntry, listOdometerEntries } from '@/lib/actions/odometerActions';
+import { listServiceItems, listServiceEventsByItem } from '@/lib/actions/serviceActions';
+import { reviewedEvent } from '@/lib/service/replacementMileage';
+import { ITEM_HISTORY_VISIBLE_LIMIT } from '@/lib/service/replacementIntervals';
+import { pickMaxReading } from '@/lib/mileage/readingChronology';
+import { listOdometerEntries } from '@/lib/actions/odometerActions';
 import { calculateDailyMileageRateToBe } from '@/lib/service/dailyMileageRateToBe';
 import { computeEstimatedOdometer } from '@/lib/service/estimatedOdometer';
 import ItemDetailsPageClient from './ItemDetailsPageClient';
@@ -13,34 +16,23 @@ export const revalidate = 0;
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; limit?: string }>;
 }
 
 export default async function ItemDetailsPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { tab } = await searchParams;
+  const { tab, limit } = await searchParams;
+  const visible = limit && /^\d+$/.test(limit) ? Math.max(ITEM_HISTORY_VISIBLE_LIMIT, Number(limit)) : ITEM_HISTORY_VISIBLE_LIMIT;
   
-  // Load all items to find the one we need
-  const items = await listServiceItems();
-  const item = items.find(i => i.id === id);
-  
-  if (!item) {
-    notFound();
-  }
-  
-  // Load parallel data
-  const [latestOdometer, odometerEntries] = await Promise.all([
-    getMaxMileageEntry(`ItemDetails:${item.title}`),
-    listOdometerEntries(),
+  const [items, odometerEntries, events, zone] = await Promise.all([
+    listServiceItems(), listOdometerEntries(), listServiceEventsByItem(id, visible + 1),
+    getServiceZone(),
   ]);
-  
-  // Get last event for this item
-  const lastEventsMap = await listLastServiceEventsForItems([item.id]);
-  const lastEvent = lastEventsMap[item.id] || null;
-  
-  // TO-BE: single canonical now + TO-BE daily mileage rate
+  const item = items.find(i => i.id === id);
+  if (!item) notFound();
+  const latestOdometer = pickMaxReading(odometerEntries);
+  const history = events.map(event => reviewedEvent(odometerEntries, event)!);
   const appNow = await getServerNow();
-  const zone = await getServiceZone();
   const dailyRateResult = calculateDailyMileageRateToBe(odometerEntries, appNow);
   const forecastDailyKmRate = dailyRateResult.dailyRate; // number | null
 
@@ -55,7 +47,8 @@ export default async function ItemDetailsPage({ params, searchParams }: PageProp
       item={item}
       latestOdometer={latestOdometer}
       estimatedOdometer={estimatedOdometer}
-      lastEvent={lastEvent}
+      history={history}
+      visible={visible}
       dailyKmRate={forecastDailyKmRate}
       initialTab={activeTab}
     />

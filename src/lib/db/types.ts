@@ -65,6 +65,8 @@ export interface ServiceItemUpdate {
 // Service Event Types
 export type MileageSource = 'manual' | 'actual' | 'interpolated' | 'estimated';
 export interface ServiceEvent {
+  /** Derived from the current reading history. Never persisted. */
+  review?: import('../service/replacementMileage').ReplacementReview | null;
   mileage_source?: MileageSource;
   id: string;
   user_id: string;

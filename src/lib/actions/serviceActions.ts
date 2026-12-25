@@ -7,7 +7,7 @@
 
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { getRlsClientAndUserId } from '../supabase/rlsServerClient';
-import { replacementConflict } from '../service/replacementMileage';
+import { replacementConflict, reviewReplacement } from '../service/replacementMileage';
 import { listOdometerEntries, getMaxMileageEntry } from './odometerActions';
 import { TAGS } from '../cache/tags';
 import type {
@@ -431,22 +431,22 @@ export async function addServiceEvent(
  * @returns Array of service events
  */
 export async function listServiceEventsByItem(
-  serviceItemId: string
+  serviceItemId: string, limit = 1000
 ): Promise<ServiceEvent[]> {
   const { supabase, userId } = await getRlsClientAndUserId();
   
-  const { data, error } = await supabase
-    .from('service_events')
-    .select('*')
-    .eq('service_item_id', serviceItemId)
-    .eq('user_id', userId)
-    .order('occurred_at', { ascending: false }).order('mileage_km', { ascending: false });
-  
-  if (error) {
-    throw new Error(`Failed to list service events: ${error.message}`);
+  const events: ServiceEvent[] = [];
+  while (events.length < limit) {
+    const size = Math.min(500, limit - events.length);
+    const { data, error } = await supabase.from('service_events').select('*')
+      .eq('service_item_id', serviceItemId).eq('user_id', userId)
+      .order('occurred_at', { ascending: false }).order('mileage_km', { ascending: false })
+      .order('id', { ascending: false }).range(events.length, events.length + size - 1);
+    if (error) throw new Error('Failed to list service events');
+    events.push(...data);
+    if (data.length < size) break;
   }
-  
-  return data || [];
+  return events;
 }
 
 /**
@@ -457,13 +457,12 @@ export async function listServiceEventsByItem(
 export async function getLastServiceEventByItem(
   serviceItemId: string
 ): Promise<ServiceEvent | null> {
-  const events = await listServiceEventsByItem(serviceItemId);
+  const events = await listServiceEventsByItem(serviceItemId, 1);
   return events.length > 0 ? events[0] : null;
 }
 
 /**
- * Get the last service event for multiple service items in a single SQL query
- * Uses DISTINCT ON to get only the latest event per service_item_id
+ * Get the last service event for multiple service items under RLS
  * @param itemIds Array of service item IDs
  * @returns Map of service_item_id to last service event (or null if none exists)
  */
@@ -476,21 +475,21 @@ async function _listLastServiceEventsForItems(
 
   const { supabase, userId } = await getRlsClientAndUserId();
 
-  // User-scoped query under RLS (avoid RPC until it's updated for user_id)
-  const { data: allEvents, error: fetchError } = await supabase
-    .from('service_events')
-    .select('*')
-    .eq('user_id', userId)
-    .in('service_item_id', itemIds)
-    .order('service_item_id', { ascending: true })
-    .order('occurred_at', { ascending: false })
-    .order('mileage_km', { ascending: false });
-
-  if (fetchError) {
-    throw new Error(`Failed to list service events: ${fetchError.message}`);
+  // Page past the REST cap, retaining only the newest event for each item.
+  const latest: Record<string, ServiceEvent | null> = Object.fromEntries(itemIds.map(id => [id, null]));
+  for (let i = 0; i < itemIds.length; i += 100) {
+    const ids = itemIds.slice(i, i + 100);
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await supabase.from('service_events').select('*')
+        .eq('user_id', userId).in('service_item_id', ids)
+        .order('occurred_at', { ascending: false }).order('mileage_km', { ascending: false })
+        .order('id', { ascending: false }).range(offset, offset + 499);
+      if (error) throw new Error('Failed to list service events');
+      for (const event of data) latest[event.service_item_id] ??= event;
+      if (data.length < 500 || ids.every(id => latest[id])) break;
+    }
   }
-
-  return computeLastServiceEventsMap(itemIds, allEvents || []);
+  return latest;
 }
 
 export async function listLastServiceEventsForItems(
@@ -504,29 +503,6 @@ export async function listLastServiceEventsForItems(
   return await _listLastServiceEventsForItems(itemIds);
 }
 
-function computeLastServiceEventsMap(
-  itemIds: string[],
-  allEvents: ServiceEvent[]
-): Record<string, ServiceEvent | null> {
-  // Pure post-processing: take first event per service_item_id from DB-sorted list
-  const result: Record<string, ServiceEvent | null> = {};
-  for (const itemId of itemIds) {
-    result[itemId] = null;
-  }
-
-  const seenItems = new Set<string>();
-  for (const event of allEvents) {
-    if (!seenItems.has(event.service_item_id)) {
-      result[event.service_item_id] = event;
-      seenItems.add(event.service_item_id);
-    }
-  }
-
-  return result;
-}
-
-
-
 // The database repeats this check under the owner lock, including direct RPC calls.
 async function checkReplacement(at:Date,km:number|undefined) {
   if (!Number.isSafeInteger(km) || km! < 0 || !Number.isFinite(+at)) throw new Error('Invalid replacement');
@@ -534,23 +510,37 @@ async function checkReplacement(at:Date,km:number|undefined) {
   if (conflict) throw new Error(conflict);
 }
 
-export async function changeReplacement(id: string, itemId: string, patch: {
-  occurredAt: string; mileageKm: number; note: string; mileageSource: ServiceEvent['mileage_source'];
-} | null) {
-  const {supabase,userId} = await getRlsClientAndUserId();
-  if (patch) {
-    const {data: current} = await supabase.from('service_events').select('occurred_at,mileage_km')
-      .eq('user_id',userId).eq('service_item_id',itemId).eq('id',id).single().throwOnError();
-    if (Date.parse(current.occurred_at)!==Date.parse(patch.occurredAt) || current.mileage_km!==patch.mileageKm)
-      await checkReplacement(new Date(patch.occurredAt),patch.mileageKm);
-  }
+// All edits compare the displayed snapshot in the UPDATE/DELETE itself.
+// RLS and the existing trigger enforce ownership and bounds at write time.
+export async function changeReplacement(event: ServiceEvent, patch: {
+  occurredAt: string; mileageKm: number; note: string;
+} | 'accept' | null) {
+  const { supabase, userId } = await getRlsClientAndUserId();
   const table = supabase.from('service_events');
-  const query = patch === null ? table.delete() : table.update({
-    occurred_at: new Date(patch.occurredAt).toISOString(), mileage_km:patch.mileageKm,
-    mileage_source:patch.mileageSource, note:patch.note.trim() || null,
-  });
-  const {error} = await query.eq('user_id',userId).eq('service_item_id',itemId).eq('id',id).select('id').single();
+  const source = event.mileage_source ?? 'manual';
+  let query;
+  if (patch === 'accept') {
+    const review = reviewReplacement(await listOdometerEntries(), event);
+    if (review?.suggested == null || review.suggested !== event.review?.suggested ||
+        review.lo?.at !== event.review.lo?.at || review.hi?.at !== event.review.hi?.at ||
+        review.lo?.km !== event.review.lo?.km || review.hi?.km !== event.review.hi?.km)
+      throw new Error('Replacement proposal expired');
+    query = table.update({ mileage_km: review.suggested, mileage_source: 'interpolated' });
+  } else if (patch) {
+    const changed = event.occurred_at !== patch.occurredAt || event.mileage_km !== patch.mileageKm;
+    if (changed) await checkReplacement(new Date(patch.occurredAt), patch.mileageKm);
+    query = table.update({
+      occurred_at: patch.occurredAt, mileage_km: patch.mileageKm,
+      mileage_source: changed ? 'manual' : source, note: patch.note.trim() || null,
+    });
+  } else {
+    query = table.delete();
+  }
+  query = query.eq('user_id', userId).eq('service_item_id', event.service_item_id).eq('id', event.id)
+    .eq('occurred_at', event.occurred_at).eq('mileage_km', event.mileage_km).eq('mileage_source', source);
+  const { error } = await (event.note === null ? query.is('note', null) : query.eq('note', event.note))
+    .select('id').single();
   if (error) throw new Error('Unable to update replacement');
-  revalidateTag(TAGS.serviceEvents,'max');
-  revalidatePath('/','layout');
+  revalidateTag(TAGS.serviceEvents, 'max');
+  revalidatePath('/', 'layout');
 }

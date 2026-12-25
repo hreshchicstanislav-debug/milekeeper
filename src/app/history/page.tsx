@@ -28,11 +28,14 @@ function pickLatestEntry<T extends { occurred_at: string; mileage_km: number }>(
   });
 }
 
-export default async function HistoryPage() {
-  const { RU, formatNumber, path } = await getCopy();
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ limit?: string }> }) {
+  const { limit } = await searchParams;
+  const visible = limit && /^\d+$/.test(limit) ? Math.max(50, Number(limit)) : 50;
+  const { RU, formatNumber, path, t } = await getCopy();
   // One query instead of two: the latest entry is derived from the list we already load,
   // which removes a second round-trip to Supabase (auth + select) from this page.
-  const entries = await listOdometerEntries();
+  // One lookahead row keeps the gain correct at a page boundary.
+  const entries = await listOdometerEntries(visible + 1);
   const latestEntry = pickLatestEntry(entries);
 
   return (
@@ -58,7 +61,7 @@ export default async function HistoryPage() {
             </div>
             <div className="history-list-group">
               <div className="history-list">
-                {entries.map((entry, index) => {
+                {entries.slice(0, visible).map((entry, index) => {
                   const previousEntry = entries[index + 1];
                   // Backdated readings can make the difference zero or negative:
                   // such a difference is not a gain, so it is not shown with "+".
@@ -89,6 +92,10 @@ export default async function HistoryPage() {
                 })}
               </div>
             </div>
+            {entries.length > visible && (
+              <Link className="btn-secondary history-more" scroll={false} prefetch={false} replace
+                href={path('/history') + '?limit=' + (visible + 50)}>{t('Показать ещё')}</Link>
+            )}
           </>
         )}
       </div>

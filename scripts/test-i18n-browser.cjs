@@ -507,13 +507,16 @@ let browser, dev, fixture;
         await page.getByRole('heading', { name: labels.home, exact: true }).waitFor();
         console.log('PASS ' + locale.toUpperCase() + ' direct routes, mobile layouts, form errors, dialogs, anonymous guards and mocked OAuth/logout');
     }
-    // A known API error remains localized, while the shared endpoint stays unprefixed.
-    await page.route('**/api/service-events?*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Не удалось выполнить действие. Попробуйте ещё раз.' }) }));
+    // The details route now loads history on the server. Fail its actual REST request.
+    fixture.failTable('service_events');
     await page.goto('http://localhost:3101/en/items/' + fixture.id);
-    await page.locator('.item-history-error').getByText('Could not complete the action. Please try again.', { exact: true }).waitFor();
+    await page.locator('[role=alert]').getByText('Could not complete the action. Please try again.', { exact: true }).waitFor();
     await checkEnglish();
-    await page.unroute('**/api/service-events?*');
-    console.log('PASS English API error message');
+    fixture.failTable(null);
+    await page.reload();
+    await page.locator('.item-history-row').first().waitFor();
+    assert.equal((await page.request.get('http://localhost:3101/api/service-events?itemId=' + fixture.id)).status(), 200);
+    console.log('PASS English API error message and recovery');
     for (const locale of ['ru', 'en']) {
         const anonymous = await browser.newContext({ viewport: { width: 320, height: 844 } });
         await anonymous.route('**/*', route => {

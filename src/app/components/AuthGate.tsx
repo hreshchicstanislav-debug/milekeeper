@@ -41,11 +41,14 @@ export default function AuthGate() {
     });
     // iOS can freeze a tab/PWA for hours. Check SDK storage after resuming;
     // do not retry a failed recovery repeatedly on focus/online events.
+    let resuming = false;
     const resume = () => {
       if (document.visibilityState === 'hidden' || manager.state.phase !== 'authed') return;
+      if (resuming) return;
+      resuming = true;
       void manager.synchronize().then(ok=>{
         if(ok && !document.querySelector('dialog[open], form:focus-within, .mk-settings[open]'))router.refresh();
-      });
+      }).finally(() => { resuming = false; });
     };
     window.addEventListener('pageshow', resume);
     window.addEventListener('online', resume);

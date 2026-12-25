@@ -140,7 +140,12 @@ describe('server reminders', () => {
     expect(plan(defaults, new Date(+at(7) - 60000), rows, [], [], [])).toHaveLength(0);
     expect(plan(defaults, at(8), rows, [], [], [])).toHaveLength(1);
   });
+  it('holds a replacement that disagrees with an exact-time reading', () => {
+    expect(plan(defaults, at(7), rows, [item], [event], []).map(n => n.stage)).toEqual(['reading']);
+  });
   it('deduplicates, repeats, then cancels after replacement', () => {
+    // 10,000 was recorded before the 11,001 reading, not at the same instant.
+    const event = { ...reading(-1, 10000), service_item_id: 'i' };
     const due = plan(defaults, at(7), rows, [item], [event], []);
     const history = due.map((n) => ({ ...n, state: 'sent', updated_at: at(7).toISOString() }));
     expect(due.map((n) => n.stage)).toEqual(['late', 'reading']);
