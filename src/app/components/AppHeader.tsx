@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { updateManifest, useCopy } from '@/lib/i18n/client';
+import { useCopy } from '@/lib/i18n/client';
 import { stripLocale } from '@/lib/i18n/routing';
 import Account from './TopBreadcrumbsBar';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -25,7 +25,7 @@ function applyTheme(mode: Theme) {
   if (mode === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = mode;
   const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  updateManifest(document.documentElement.lang === 'en' ? 'en' : 'ru', dark);
+  window.dispatchEvent(new Event('mk-theme'));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101620' : '#f3f5f9');
 }
 

@@ -308,6 +308,7 @@ let browser, dev, fixture;
     await page.emulateMedia({ colorScheme: 'light' });
     await page.reload();
     await expectPalette('#101620');
+    await page.waitForSelector('link[rel=manifest][href="/manifest.webmanifest?lang=en&theme=dark"]', { state: 'attached' });
     const themed = await context.request.get(await page.locator('link[rel=manifest]').evaluate(link => link.href));
     assert.equal((await themed.json()).theme_color, '#101620');
     await page.locator('.settings-trigger').click();

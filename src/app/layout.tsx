@@ -5,8 +5,8 @@ import { getCopy } from '@/lib/i18n/server';
 import { LocaleProvider } from '@/lib/i18n/client';
 import AppShell from './components/AppShell';
 export async function generateMetadata(): Promise<Metadata> {
-  const { RU, locale } = await getCopy();
-  return { title: RU.metadata.title, description: RU.metadata.description, manifest: locale === 'en' ? '/manifest.webmanifest?lang=en' : '/manifest.webmanifest' };
+  const { RU } = await getCopy();
+  return { title: RU.metadata.title, description: RU.metadata.description };
 }
 
 export const viewport: Viewport = {
