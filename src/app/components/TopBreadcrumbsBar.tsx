@@ -10,24 +10,8 @@ import { getBrowserSession } from '@/lib/auth/browserSession';
 
 const HIDDEN_PATHS = new Set<string>(['/login', '/auth/callback']);
 
-function getBreadcrumbText(pathname: string, RU: ReturnType<typeof useCopy>['RU'], t: ReturnType<typeof useCopy>['t']): string {
-  if (pathname === '/') {
-    return RU.nav.home;
-  }
-  if (pathname === '/items') {
-    return `${RU.nav.home} / ${RU.items.title}`;
-  }
-  if (pathname.startsWith('/items/')) {
-    return `${RU.nav.home} / ${RU.items.title} / ${t("Детали")}`;
-  }
-  if (pathname === '/history') {
-    return `${RU.nav.home} / ${RU.history.title}`;
-  }
-  return RU.nav.home;
-}
-
-export default function TopBreadcrumbsBar() {
-  const { RU, t, path, errorMessageText } = useCopy();
+export default function Account() {
+  const { t, path, errorMessageText } = useCopy();
   const pathname = stripLocale(usePathname());
   const router = useRouter();
   const supabase = useMemo(() => createBrowserClient(), []);
@@ -87,7 +71,7 @@ export default function TopBreadcrumbsBar() {
     return null;
   }
 
-  const breadcrumbText = getBreadcrumbText(pathname, RU, t);
+
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -106,8 +90,7 @@ export default function TopBreadcrumbsBar() {
   };
 
   return (
-    <div className="top-breadcrumbs-bar" aria-label={t("Навигация")}>
-      <div className="top-breadcrumbs-path">{breadcrumbText}</div>
+    <div className="account">
       {(isAuthed || confirmOpen) && (
         <div className="top-breadcrumbs-logout" ref={confirmRef}>
           <button

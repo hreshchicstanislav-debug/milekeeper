@@ -272,7 +272,7 @@ export async function addOdometerEntry(
  * @returns The ID of the deleted entry
  * @throws Error if no entries exist or deletion fails
  */
-export async function deleteLatestOdometerEntry(): Promise<string> {
+export async function deleteLatestOdometerEntry(expectedId?: string): Promise<string> {
   const { supabase, userId } = await getRlsClientAndUserId();
   
   // Fetch the latest entry
@@ -282,6 +282,7 @@ export async function deleteLatestOdometerEntry(): Promise<string> {
     throw new Error('Нет записей для удаления');
   }
   
+  if (expectedId && latest.id !== expectedId) throw new Error('Latest reading changed');
   // Delete the latest entry by id
   const { error } = await supabase
     .from('odometer_entries')

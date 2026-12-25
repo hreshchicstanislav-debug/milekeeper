@@ -36,6 +36,11 @@ let browser, dev, fixture;
             ? route.continue() : route.abort('blockedbyclient');
     });
     const page = await context.newPage();
+    async function changeLanguage(language) {
+        await page.locator('.settings-trigger').click();
+        await page.getByRole('dialog').getByRole('button', { name: language, exact: true }).click();
+        await page.locator('.settings-content .close-button').click();
+    }
     const errors = [];
     const browserRequests = [], providerRequests = [], providerMethods = [], demoConsoleErrors = [];
     let inDemo = false, demoStage = 'outside demo';
@@ -191,7 +196,7 @@ let browser, dev, fixture;
             const banner = await page.locator('.demo-banner').boundingBox();
             assert(banner && banner.y >= 0 && banner.y + banner.height <= 844, 'Persistent demo label scrolled away');
             demoStage = `demo ${locale} switch`;
-            await page.getByRole('button', { name: locale === 'en' ? 'RU' : 'EN', exact: true }).click();
+            await changeLanguage(locale === 'en' ? 'RU' : 'EN');
             await page.waitForURL('http://localhost:3101' + (locale === 'en' ? '' : '/en') + '/demo');
             await page.waitForLoadState('networkidle');
             demoStage = `demo ${locale} Back`;
@@ -251,7 +256,7 @@ let browser, dev, fixture;
             assert(!providerMethods.slice(methodsStart).some(r => r.path === '/auth/v1/logout' || (r.path.startsWith('/rest/v1/') && r.method !== 'GET')), 'Exit signed out or wrote demo data');
             if (authenticated) {
                 await page.getByTestId('home-last-reading').waitFor();
-                assert.match(await page.getByTestId('home-last-reading').innerText(), en ? /120,000 km/ : /120\s000 км/, 'Account must show its existing 120000 km measurement');
+                assert.match(await page.getByTestId('home-last-reading').innerText(), en ? /120,000\s+km/ : /120\s000\s+км/, 'Account must show its existing 120000 km measurement');
                 const authCookies = cookies => cookies.filter(c => ['mk_sb_at', 'mk_sb_rt'].includes(c.name)).map(c => ({ name: c.name, value: c.value })).sort((a, b) => a.name.localeCompare(b.name));
                 assert.equal(authCookies(beforeCookies).length, 2, 'Fixture account session absent');
                 assert.deepEqual(authCookies(await context.cookies()), authCookies(beforeCookies), 'Exit replaced the existing account session');
@@ -286,7 +291,31 @@ let browser, dev, fixture;
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.equal(await page.locator('body').innerText().then(s => /[А-Яа-яЁё]/.test(s)), false);
     console.log('PASS English anonymous redirect + login + html lang');
-    await page.getByRole('button', { name: 'RU', exact: true }).click();
+    const expectPalette = async color => {
+      await page.waitForFunction(c => document.querySelector('meta[name=theme-color]')?.content === c, color);
+      assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--bg').trim()), color);
+    };
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expectPalette('#101620');
+    await page.locator('.settings-trigger').click();
+    await page.selectOption('#theme', 'light');
+    await expectPalette('#f3f5f9');
+    await page.keyboard.press('Escape');
+    await expectPalette('#101620');
+    await page.locator('.settings-trigger').click();
+    await page.selectOption('#theme', 'dark');
+    await page.getByRole('button', { name: 'Save theme' }).click();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.reload();
+    await expectPalette('#101620');
+    const themed = await context.request.get(await page.locator('link[rel=manifest]').evaluate(link => link.href));
+    assert.equal((await themed.json()).theme_color, '#101620');
+    await page.locator('.settings-trigger').click();
+    await page.selectOption('#theme', 'auto');
+    await page.getByRole('button', { name: 'Save theme' }).click();
+    await expectPalette('#f3f5f9');
+    console.log('PASS system palette, preview, cancel, persistent override and localized dark manifest');
+    await changeLanguage('RU');
     await page.waitForURL('**/login');
     await page.getByRole('heading', { name: 'Вход', exact: true }).waitFor();
     await page.reload();
@@ -309,7 +338,7 @@ let browser, dev, fixture;
     console.log('PASS both login choices and guest demo entry/exit');
     await page.goto('http://localhost:3101/login');
     await page.getByRole('heading', { name: 'Вход', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await changeLanguage('EN');
     await page.waitForURL('**/en/login');
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).click();
     await page.waitForURL('http://localhost:3101/en');
@@ -324,7 +353,7 @@ let browser, dev, fixture;
     await page.waitForURL('http://localhost:3101/en');
     await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     console.log('PASS demo exit reuses existing account and keeps its session');
-    await page.getByRole('button', { name: 'RU', exact: true }).click();
+    await changeLanguage('RU');
     await page.waitForURL('http://localhost:3101/');
     await page.getByRole('heading', { name: 'Главная', exact: true }).waitFor();
     await page.goBack();
@@ -333,7 +362,7 @@ let browser, dev, fixture;
     await page.goForward();
     await page.waitForURL('http://localhost:3101/');
     await page.getByRole('heading', { name: 'Главная', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await changeLanguage('EN');
     await page.waitForURL('http://localhost:3101/en');
     await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     console.log('PASS browser Back/Forward restores locale and server copy');
@@ -345,7 +374,7 @@ let browser, dev, fixture;
     await page.getByPlaceholder('Optional note').fill('Мой черновик');
     await page.getByRole('dialog').getByRole('button', { name: 'RU', exact: true }).click();
     await page.waitForURL('http://localhost:3101/');
-    await page.getByRole('dialog').getByRole('heading', { name: 'Добавить пробег', exact: true }).waitFor();
+    await page.getByRole('dialog').getByRole('heading', { name: 'Внести пробег', exact: true }).waitFor();
     assert.equal(await page.getByPlaceholder('Введите пробег').inputValue(), '123 456');
     assert.equal(await page.getByPlaceholder('Необязательная заметка').inputValue(), 'Мой черновик');
     await page.getByRole('dialog').getByRole('button', { name: 'EN', exact: true }).click();
@@ -354,15 +383,15 @@ let browser, dev, fixture;
     assert.equal(await page.getByPlaceholder('Optional note').inputValue(), 'Мой черновик');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     console.log('PASS open modal, odometer and draft survive RU/EN with no logout');
-    await page.getByRole('link', { name: '🔧 Items', exact: false }).click();
+    await page.getByRole('link', { name: 'Maintenance', exact: false }).click();
     await page.waitForURL('**/en/items');
-    await page.getByRole('heading', { name: 'Maintenance items', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Maintenance', exact: true }).waitFor();
     await page.getByText('Моё масло двигателя', { exact: true }).click();
     await page.waitForURL('**/en/items/' + fixture.id);
     await page.getByRole('button', { name: 'Calculation', exact: true }).click();
     await page.waitForURL('**?tab=calc');
     assert(page.url().includes('/en/items/'));
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Item settings', exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await page.getByPlaceholder('For example: Engine oil').fill('Моё новое имя');
     await page.getByRole('dialog').getByRole('button', { name: 'RU', exact: true }).click();
@@ -374,12 +403,12 @@ let browser, dev, fixture;
     await page.getByRole('dialog').getByRole('button', { name: 'EN', exact: true }).click();
     await page.getByPlaceholder('For example: Engine oil').waitFor();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.getByRole('link', { name: '📋 History', exact: false }).click();
+    await page.getByRole('link', { name: 'History', exact: false }).click();
     await page.waitForURL('**/en/history');
-    await page.getByRole('heading', { name: 'Odometer history', exact: true }).waitFor();
-    await page.getByText('120,000 km', { exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'History', exact: true }).waitFor();
+    await page.locator('.history-mileage').filter({hasText: /^120,000\s+km/}).first().waitFor();
     await page.reload();
-    await page.getByRole('heading', { name: 'Odometer history', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'History', exact: true }).waitFor();
     console.log('PASS English history + refresh + session');
     for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 844 });
@@ -400,6 +429,7 @@ let browser, dev, fixture;
     assert.equal(data.start_url, '/en');
     assert.equal(data.id, '/');
     console.log('PASS shared English PWA manifest');
+    await page.locator('.settings-trigger').click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
     await page.waitForURL('**/en/login');
@@ -416,16 +446,16 @@ let browser, dev, fixture;
     for (const locale of ['en', 'ru']) {
         const en = locale === 'en', prefix = en ? '/en' : '';
         const labels = en ? {
-            home: 'Home', items: 'Maintenance items', history: 'Odometer history',
+            home: 'Home', items: 'Maintenance', history: 'History',
             addMileage: 'Add odometer reading', mileage: 'Enter odometer reading', save: 'Save', cancel: 'Cancel',
             mileageError: 'Please enter a valid odometer reading', addItem: 'Add item', itemName: 'For example: Engine oil',
             intervalError: 'Mileage tracking requires an interval in km.', editReading: 'Edit latest reading', positiveError: 'The odometer reading must be a positive number',
             deleteReading: 'Delete latest reading', confirmDelete: 'Are you sure?', replacement: 'Record replacement', signOut: 'Sign out',
             signIn: 'Sign in', google: 'Continue with Google', calc: 'Calculation',
         } : {
-            home: 'Главная', items: 'Элементы обслуживания', history: 'История пробега',
-            addMileage: 'Добавить пробег', mileage: 'Введите пробег', save: 'Сохранить', cancel: 'Отмена',
-            mileageError: 'Пожалуйста, введите корректный пробег', addItem: 'Добавить элемент', itemName: 'Например: Масло двигателя',
+            home: 'Главная', items: 'Обслуживание', history: 'История',
+            addMileage: 'Внести пробег', mileage: 'Введите пробег', save: 'Сохранить', cancel: 'Отмена',
+            mileageError: 'Пожалуйста, введите корректный пробег', addItem: 'Добавить расходник', itemName: 'Например: Масло двигателя',
             intervalError: 'Для режима по пробегу нужен интервал в км.', editReading: 'Редактировать последнюю запись', positiveError: 'Пробег должен быть положительным числом',
             deleteReading: 'Удалить последнюю запись', confirmDelete: 'Вы уверены?', replacement: 'Отметить замену', signOut: 'Выйти',
             signIn: 'Вход', google: 'Войти через Google', calc: 'Расчёт',
@@ -452,7 +482,7 @@ let browser, dev, fixture;
         await page.screenshot({ path: path.join(artifacts, locale + '-form-error.png'), fullPage: true });
         await dialog.getByRole('button', { name: labels.cancel, exact: true }).click();
 
-        await page.getByRole('link', { name: en ? '🔧 Items' : '🔧 Элементы', exact: false }).click();
+        await page.getByRole('link', { name: en ? 'Maintenance' : 'Обслуживание', exact: false }).click();
         await page.waitForURL('**' + prefix + '/items');
         await page.getByRole('button', { name: labels.addItem, exact: true }).click();
         await dialog.getByPlaceholder(labels.itemName).fill('   ');
@@ -475,7 +505,8 @@ let browser, dev, fixture;
         if (en) await checkEnglish();
         await dialog.getByRole('button', { name: labels.cancel, exact: true }).click();
 
-        await page.getByRole('link', { name: en ? '📋 History' : '📋 История', exact: false }).click();
+        await page.getByRole('link', { name: en ? 'History' : 'История', exact: false }).click();
+        await page.locator('.history-actions summary').click();
         await page.getByRole('button', { name: labels.editReading, exact: true }).click();
         await dialog.getByPlaceholder(labels.mileage).fill('0');
         await dialog.getByRole('button', { name: labels.save, exact: true }).click();
@@ -488,10 +519,11 @@ let browser, dev, fixture;
         await checkLayout();
         if (en) await checkEnglish();
         await dialog.getByRole('button', { name: labels.cancel, exact: true }).click();
+        await page.locator('.settings-trigger').click();
         await page.getByRole('button', { name: labels.signOut, exact: true }).click();
         await checkLayout();
         if (en) await checkEnglish();
-        await dialog.getByRole('button', { name: labels.signOut, exact: true }).click();
+        await page.getByRole('dialog', {name: en ? 'Confirm sign-out' : 'Подтверждение выхода'}).getByRole('button', { name: labels.signOut, exact: true }).click();
         await page.waitForURL('**' + prefix + '/login');
         await page.getByRole('heading', { name: labels.signIn, exact: true }).waitFor();
         for (const route of [prefix || '/', prefix + '/items', prefix + '/history', prefix + '/items/' + fixture.id]) {

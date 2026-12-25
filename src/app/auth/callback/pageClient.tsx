@@ -59,8 +59,8 @@ export default function AuthCallbackClient() {
   return (
     <div style={{ padding: 'var(--sp-5, 1.5rem)' }}>
       <h1 style={{ fontSize: '1.25rem', marginBottom: 'var(--sp-3, 0.75rem)' }}>{t("Завершаем вход…")}</h1>
-      {errorText && <div role="alert" style={{ color: '#b00020', whiteSpace: 'pre-wrap' }}>{systemText(errorText)}</div>}
-      {busy && <div style={{ color: 'rgba(0,0,0,0.6)' }}>{t("Пожалуйста, подождите.")}</div>}
+      {errorText && <div role="alert" style={{ color: 'var(--r)', whiteSpace: 'pre-wrap' }}>{systemText(errorText)}</div>}
+      {busy && <div style={{ color: 'var(--mut)' }}>{t("Пожалуйста, подождите.")}</div>}
       {errorText && !busy && <>
         <button type="button" onClick={() => setAttempt(value => value + 1)}>{t("Повторить")}</button>
         {' '}<a href={localizedPath('/login', readOAuthLocale(locale))}>{t("Вернуться ко входу")}</a>

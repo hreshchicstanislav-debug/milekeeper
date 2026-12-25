@@ -10,7 +10,7 @@ export default async function AuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div style={{ padding: 'var(--sp-5, 1.5rem)', color: 'rgba(0,0,0,0.6)' }}>
+        <div style={{ padding: 'var(--sp-5, 1.5rem)', color: 'var(--mut)' }}>
 
           {t("Завершаем вход…")}
         </div>

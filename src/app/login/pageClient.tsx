@@ -17,12 +17,11 @@ export default function LoginPageClient() {
   const [isLoading, setIsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const supabase = useMemo(() => {
+  const { supabase, configError } = useMemo(() => {
     try {
-      return createBrowserClient();
+      return { supabase: createBrowserClient(), configError: null };
     } catch (e) {
-      setLocalError(e instanceof Error ? e.message : String(e));
-      return null;
+      return { supabase: null, configError: e instanceof Error ? e.message : String(e) };
     }
   }, []);
 
@@ -62,25 +61,22 @@ export default function LoginPageClient() {
   };
 
   return (
-    <div style={{ padding: 'var(--sp-5, 1.5rem)' }}>
+    <div className="panel pad">
       <h1 style={{ fontSize: '1.5rem', marginBottom: 'var(--sp-4, 1rem)' }}>{t("Вход")}</h1>
 
       {error && (
-        <div style={{ marginBottom: 'var(--sp-3, 0.75rem)', color: '#b00020' }}>
+        <div style={{ marginBottom: 'var(--sp-3, 0.75rem)', color: 'var(--r)' }}>
 
           {t("Ошибка авторизации. Попробуйте ещё раз.")}
         </div>
       )}
 
-      {localError && (
-        <div style={{ marginBottom: 'var(--sp-3, 0.75rem)', color: '#b00020', whiteSpace: 'pre-wrap' }}>
-          {errorMessageText(localError)}
+      {(localError || configError) && (
+        <div style={{ marginBottom: 'var(--sp-3, 0.75rem)', color: 'var(--r)', whiteSpace: 'pre-wrap' }}>
+          {errorMessageText(localError || configError || '')}
         </div>
       )}
 
-      <a className="add-mileage-button demo-link-button login-demo-button" href={localizedPath('/demo', locale)}>
-        {loginChoiceCopy[locale].demo}
-      </a>
       <button
         type="button"
         onClick={handleGoogleLogin}
@@ -90,8 +86,12 @@ export default function LoginPageClient() {
       >
         {isLoading ? t("Открываем Google…") : loginChoiceCopy[locale].google}
       </button>
+      <a className="btn-secondary demo-link-button login-demo-button" href={localizedPath('/demo', locale)}>
+        {loginChoiceCopy[locale].demo}
+      </a>
 
-      <div style={{ marginTop: 'var(--sp-4, 1rem)', fontSize: '0.875rem', color: 'rgba(0,0,0,0.6)' }}>
+
+      <div style={{ marginTop: 'var(--sp-4, 1rem)', fontSize: '0.875rem', color: 'var(--mut)' }}>
 
         {t("После входа вы будете перенаправлены на главную страницу.")}
       </div>

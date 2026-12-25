@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCopy } from '@/lib/i18n/client';
 import { labels } from '@/lib/notifications/copy';
@@ -16,7 +16,7 @@ type State = {
   push?: boolean;
   subscribed?: boolean;
 };
-export default function Notifications() {
+export default function Notifications({ onDraft }: { onDraft: (dirty: boolean) => void }) {
   const { locale, t } = useCopy(),
     copy = labels[locale],
     router = useRouter();
@@ -25,6 +25,14 @@ export default function Notifications() {
   const [busy, wait] = useState(false),
     [message, show] = useState('');
   const [p, change] = useState(defaults);
+  const requested = useRef(false);
+  const load = useEffectEvent(() => void run('status'));
+  useEffect(() => {
+    if (!requested.current) {
+      requested.current = true;
+      load();
+    }
+  }, []);
   async function run(action: string, channel?: string) {
     if (busy) return;
     wait(true);
@@ -45,7 +53,10 @@ export default function Notifications() {
           ),
         });
       }
-      const sub = await subscription();
+      const sub = await subscription().catch(error => {
+        if (action === 'status') return null;
+        throw error;
+      });
       const response = await fetch('/api/notifications', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -79,6 +90,7 @@ export default function Notifications() {
       set(result);
       if (!state || action === 'save') change(result.settings);
       if (action === 'save') {
+        onDraft(false);
         show(copy.saved);
         router.refresh();
       }
@@ -95,16 +107,18 @@ export default function Notifications() {
     'Notification' in window &&
     'serviceWorker' in navigator;
   return (
-    <details
-      className="mk-settings"
-      onToggle={(e) => {
-        if (e.currentTarget.open) void run('status');
-      }}
-    >
-      <summary>{t('Уведомления')}</summary>
+    <section className="mk-settings">
+      <h2>{t('Уведомления')}</h2>
+      {state && <p>{t('Подключено')} · {Number(!!state.linked) + Number(!!state.subscribed)} / 2</p>}
+      {state && <p className="channel-summary">
+        Telegram · {state.linked ? copy.connected : state.telegram ? t('Не подключено') : copy.disabled}<br />
+        Web Push · {state.subscribed ? copy.connected : state.push && supported ? t('Не подключено') : copy.disabled}
+      </p>}
+      {!state && !busy && <button className="btn-secondary" onClick={() => run('status')}>{t('Повторить')}</button>}
       {state && (
         <fieldset disabled={busy}>
           <form
+            onChange={() => onDraft(true)}
             onSubmit={(e) => {
               e.preventDefault();
               void run('save');
@@ -208,7 +222,7 @@ export default function Notifications() {
             </>
           )}
           <h3>Web Push</h3>
-          <p>{copy.ios}</p>
+          {state.subscribed ? <details><summary>{t('Помощь')}</summary>{copy.ios}</details> : <p>{copy.ios}</p>}
           {!state.push || !supported ? (
             <p>{copy.disabled}</p>
           ) : state.subscribed ? (
@@ -229,6 +243,6 @@ export default function Notifications() {
         </fieldset>
       )}
       <p aria-live="polite">{busy ? '…' : message}</p>
-    </details>
+    </section>
   );
 }

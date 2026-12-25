@@ -15,7 +15,7 @@ export default function DemoDashboard({ snapshot }: { snapshot: DemoSnapshot }) 
   const login = localizedPath('/login', locale);
   const date = (day: string) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'ru-RU', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
   return <div className="demo-dashboard">
-    <div className="demo-banner"><strong>MileKeeper</strong><span>{copy.badge}</span></div>
+    <div className="demo-banner"><span>{copy.badge}</span></div>
     <DemoWelcome />
     <a className="demo-back" href={login}>{copy.back}</a>
     <h1>{copy.title}</h1>
@@ -23,7 +23,7 @@ export default function DemoDashboard({ snapshot }: { snapshot: DemoSnapshot }) 
     <p className="demo-date">{copy.date}: <time dateTime={snapshot.day}>{date(snapshot.day)}</time></p>
     <section className="demo-card" aria-label={copy.estimated}>
       <p className="demo-muted">{copy.estimated}</p>
-      <p className="demo-odometer">{snapshot.odometer.isEstimated ? '~' : ''}{number(snapshot.odometer.estimatedKm)} <span>{copy.km}</span></p>
+      <p className="demo-odometer">{snapshot.odometer.isEstimated ? '≈ ' : ''}{number(snapshot.odometer.estimatedKm)} <span>{copy.km}</span></p>
       <dl className="demo-facts">
         <div><dt>{copy.actual}</dt><dd>{number(snapshot.odometer.lastActualKm)} {copy.km}</dd><small><time dateTime={snapshot.measuredDay}>{copy.measuredOn} {date(snapshot.measuredDay)}</time></small></div>
         <div><dt>{copy.rate}</dt><dd>~{number(snapshot.rate.dailyRate)} {copy.perDay}</dd></div>

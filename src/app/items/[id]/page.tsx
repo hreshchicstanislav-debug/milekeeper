@@ -45,6 +45,9 @@ export default async function ItemDetailsPage({ params, searchParams }: PageProp
   return (
     <ItemDetailsPageClient
       item={item}
+      now={appNow.toISOString()}
+      reliable={dailyRateResult.confidence !== 'low' && !dailyRateResult.stale}
+      stale={dailyRateResult.stale}
       latestOdometer={latestOdometer}
       estimatedOdometer={estimatedOdometer}
       history={history}

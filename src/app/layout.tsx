@@ -12,11 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  // Same value as `--app-bg` in globals.css and as the manifest's theme_color.
-  // Deliberately no `viewportFit: 'cover'`: the safe-area insets in globals.css
-  // currently resolve to 0, and opting into the full viewport would make them
-  // real and shift the layout. That is a separate, visual change.
-  themeColor: '#f2f2f7',
+  viewportFit: 'cover',
+  themeColor: '#f3f5f9',
 };
 
 export default async function RootLayout({
@@ -26,7 +23,11 @@ export default async function RootLayout({
 }) {
   const { locale } = await getCopy();
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
+      <head>
+        {/* Set the palette before first paint, including during session recovery. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{var mode=localStorage.getItem('mk-theme');if(mode==='light'||mode==='dark')document.documentElement.dataset.theme=mode}catch{}` }} />
+      </head>
       <body>
         <LocaleProvider initialLocale={locale}>
           <ToastProvider>

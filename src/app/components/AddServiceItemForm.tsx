@@ -3,6 +3,8 @@
 import {useReplacement} from './useReplacement';
 import { useCopy } from '@/lib/i18n/client';
 
+import { checkWrite } from '@/lib/actions/checkWrite';
+import { Icon } from './Icon';
 import ModalSheet from './ModalSheet';
 
 import { useState, useRef, useEffect } from 'react';
@@ -12,298 +14,7 @@ import { parseMileageInput, trimWhitespace } from '@/lib/utils/numberFormat';
 import type { ServiceItem } from '@/lib/db/types';
 
 
-// Hook for swipe-to-close gesture
-function useSwipeToClose<T extends HTMLElement>(
-  elementRef: React.RefObject<T | null>,
-  onClose: () => void,
-  enabled: boolean = true
-) {
-  const startYRef = useRef<number | null>(null);
-  const currentYRef = useRef<number | null>(null);
-  const isDraggingRef = useRef(false);
-  const startTimeRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!enabled || !elementRef.current) return;
-
-    const element = elementRef.current;
-
-    const handleStart = (clientY: number) => {
-      startYRef.current = clientY;
-      currentYRef.current = clientY;
-      startTimeRef.current = Date.now();
-      isDraggingRef.current = true;
-      element.style.transition = 'none';
-    };
-
-    const handleMove = (clientY: number) => {
-      if (!isDraggingRef.current || startYRef.current === null) return;
-
-      const deltaY = clientY - startYRef.current;
-      
-      // Only allow downward swipes
-      if (deltaY > 0) {
-        currentYRef.current = clientY;
-        // Apply rubber-band effect: reduce movement for larger drags
-        const dragAmount = Math.min(deltaY, deltaY * 0.5 + 50);
-        element.style.transform = `translateY(${dragAmount}px)`;
-      }
-    };
-
-    const handleEnd = () => {
-      if (!isDraggingRef.current || startYRef.current === null || currentYRef.current === null || startTimeRef.current === null) {
-        isDraggingRef.current = false;
-        return;
-      }
-
-      const deltaY = currentYRef.current - startYRef.current;
-      const deltaTime = Date.now() - startTimeRef.current;
-      const velocity = Math.abs(deltaY / deltaTime); // px/ms
-
-      element.style.transition = 'transform 0.3s ease-out';
-
-      // Close if dragged > 80px or high velocity (> 0.5 px/ms)
-      if (deltaY > 80 || (deltaY > 30 && velocity > 0.5)) {
-        element.style.transform = 'translateY(100%)';
-        setTimeout(() => {
-          onClose();
-        }, 300);
-      } else {
-        // Snap back
-        element.style.transform = 'translateY(0)';
-      }
-
-      startYRef.current = null;
-      currentYRef.current = null;
-      startTimeRef.current = null;
-      isDraggingRef.current = false;
-    };
-
-    // Touch events
-    const handleTouchStart = (e: TouchEvent) => {
-      // Don't start swipe if user is interacting with scrollable content
-      const target = e.target as HTMLElement;
-      const scrollable = target.closest('.form-content');
-      if (scrollable) {
-        // Only allow swipe if at the very top of scrollable content
-        if (scrollable.scrollTop > 5) {
-          return; // User is scrolling content, don't start swipe
-        }
-        // Check if content is actually scrollable
-        if (scrollable.scrollHeight > scrollable.clientHeight + 5) {
-          // Content is scrollable, only allow swipe from top
-          if (scrollable.scrollTop > 0) {
-            return;
-          }
-        }
-      }
-      handleStart(e.touches[0].clientY);
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (!isDraggingRef.current || startYRef.current === null) return;
-      
-      const target = e.target as HTMLElement;
-      const scrollEl = target.closest('.form-content') as HTMLElement | null;
-      
-      // If touch is on scrollable content, check if user is trying to scroll
-      if (scrollEl && scrollEl.scrollHeight > scrollEl.clientHeight + 1) {
-        const deltaY = e.touches[0].clientY - startYRef.current;
-        const atTop = scrollEl.scrollTop <= 0;
-        const atBottom = scrollEl.scrollTop >= scrollEl.scrollHeight - scrollEl.clientHeight - 1;
-        
-        // If user is attempting to scroll content, DO NOT preventDefault
-        // Allow scroll in any direction when not at boundaries, or when scrolling within content
-        if (!atTop && deltaY > 0) {
-          // Scrolling down within content - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (!atBottom && deltaY < 0) {
-          // Scrolling up within content - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (atTop && deltaY < 0) {
-          // Scrolling up while at top - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (atBottom && deltaY > 0) {
-          // Scrolling down while at bottom - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        
-        // Only allow sheet-drag/swipe-to-close when: at top, dragging down, with threshold
-        const DRAG_THRESHOLD = 10;
-        if (atTop && deltaY > DRAG_THRESHOLD && scrollEl.scrollTop === 0) {
-          // This is a clear drag gesture for swipe-to-close
-          e.preventDefault();
-          handleMove(e.touches[0].clientY);
-          return;
-        }
-        
-        // If at top but small movement, likely scroll attempt - don't preventDefault
-        if (atTop && Math.abs(deltaY) <= DRAG_THRESHOLD) {
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-      }
-      
-      // If scrollEl doesn't exist (touch on header/grabber/outside content), allow drag
-      e.preventDefault();
-      handleMove(e.touches[0].clientY);
-    };
-
-    const handleTouchEnd = () => {
-      handleEnd();
-    };
-
-    // Pointer events (for mouse support)
-    const handlePointerDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse') return; // Only handle touch
-      const target = e.target as HTMLElement;
-      const scrollable = target.closest('.form-content');
-      if (scrollable) {
-        // Only allow swipe if at the very top of scrollable content (within 2px tolerance)
-        if (scrollable.scrollTop > 2) {
-          return; // User is scrolling content, don't start swipe
-        }
-        // Check if content is actually scrollable
-        if (scrollable.scrollHeight > scrollable.clientHeight + 2) {
-          // Content is scrollable, only allow swipe from absolute top
-          if (scrollable.scrollTop > 0) {
-            return;
-          }
-        }
-      }
-      handleStart(e.clientY);
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      if (!isDraggingRef.current || e.pointerType === 'mouse' || startYRef.current === null) return;
-      
-      const target = e.target as HTMLElement;
-      const scrollEl = target.closest('.form-content') as HTMLElement | null;
-      
-      // If touch is on scrollable content, check if user is trying to scroll
-      if (scrollEl && scrollEl.scrollHeight > scrollEl.clientHeight + 1) {
-        const deltaY = e.clientY - startYRef.current;
-        const atTop = scrollEl.scrollTop <= 0;
-        const atBottom = scrollEl.scrollTop >= scrollEl.scrollHeight - scrollEl.clientHeight - 1;
-        
-        // If user is attempting to scroll content, DO NOT preventDefault
-        if (!atTop && deltaY > 0) {
-          // Scrolling down within content - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          startTimeRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (!atBottom && deltaY < 0) {
-          // Scrolling up within content - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          startTimeRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (atTop && deltaY < 0) {
-          // Scrolling up while at top - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          startTimeRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        if (atBottom && deltaY > 0) {
-          // Scrolling down while at bottom - allow native scroll
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          startTimeRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-        
-        // Only allow sheet-drag/swipe-to-close when: at top, dragging down, with threshold
-        const DRAG_THRESHOLD = 10;
-        if (atTop && deltaY > DRAG_THRESHOLD && scrollEl.scrollTop === 0) {
-          // This is a clear drag gesture for swipe-to-close
-          e.preventDefault();
-          handleMove(e.clientY);
-          return;
-        }
-        
-        // If at top but small movement, likely scroll attempt - don't preventDefault
-        if (atTop && Math.abs(deltaY) <= DRAG_THRESHOLD) {
-          isDraggingRef.current = false;
-          startYRef.current = null;
-          currentYRef.current = null;
-          startTimeRef.current = null;
-          element.style.transition = '';
-          element.style.transform = '';
-          return;
-        }
-      }
-      
-      // If scrollEl doesn't exist (touch on header/grabber/outside content), allow drag
-      e.preventDefault();
-      handleMove(e.clientY);
-    };
-
-    const handlePointerUp = () => {
-      if (isDraggingRef.current) {
-        handleEnd();
-      }
-    };
-
-    element.addEventListener('touchstart', handleTouchStart, { passive: false });
-    element.addEventListener('touchmove', handleTouchMove, { passive: false });
-    element.addEventListener('touchend', handleTouchEnd);
-    element.addEventListener('pointerdown', handlePointerDown);
-    element.addEventListener('pointermove', handlePointerMove);
-    element.addEventListener('pointerup', handlePointerUp);
-
-    return () => {
-      element.removeEventListener('touchstart', handleTouchStart);
-      element.removeEventListener('touchmove', handleTouchMove);
-      element.removeEventListener('touchend', handleTouchEnd);
-      element.removeEventListener('pointerdown', handlePointerDown);
-      element.removeEventListener('pointermove', handlePointerMove);
-      element.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [enabled, elementRef, onClose]);
-}
+import { useSwipeToClose } from './useSwipeToClose';
 
 interface AddServiceItemFormProps {
   mode?: 'create' | 'edit';
@@ -330,10 +41,11 @@ export default function AddServiceItemForm({
   const [intervalDaysParts, setIntervalDaysParts] = useState(0);
   const [warnKm,setWarnKm] = useState('');
   const [first,setFirst] = useState(false);
-  const replacement = useReplacement(isOpen && first);
+  const [started, setStarted] = useState(false);
+  const replacement = useReplacement(isOpen && started);
   const request = useRef<string|null>(null);
   const resetCycle = () => {
-    setFirst(false); setWarnKm(''); setIntervalYears(0); setIntervalMonths(0); setIntervalDaysParts(0);
+    setStarted(false); setFirst(false); setWarnKm(''); setIntervalYears(0); setIntervalMonths(0); setIntervalDaysParts(0);
     request.current=null;
   };
   const [notifyBeforeDays, setNotifyBeforeDays] = useState(initialItem?.notify_before_days ? String(initialItem.notify_before_days) : (mode === 'create' ? '30' : ''));
@@ -341,7 +53,6 @@ export default function AddServiceItemForm({
   const handleMeasurementModeChange = setMeasurementMode;
   const [note, setNote] = useState(initialItem?.note || '');
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const router = useRouter();
@@ -373,8 +84,12 @@ export default function AddServiceItemForm({
     }
   }, [initialItem?.id, initialItem?.title, initialItem?.measurement_mode, initialItem?.interval_km, initialItem?.interval_days, initialItem?.interval_months, initialItem?.interval_extra_days, initialItem?.notify_before_km, initialItem?.notify_before_days, initialItem?.note, mode]);
 
+  const saving = useRef(false);
+  const unconfirmed = t('Сохранение не подтверждено. Проверьте запись перед повтором.');
+  const confirmed = t('Предыдущая запись уже сохранена. Проверьте её перед изменением.');
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return;
     setError(null);
     setIsSubmitting(true);
 
@@ -415,7 +130,12 @@ export default function AddServiceItemForm({
       return;
     }
 
+    saving.current = true;
     try {
+      if (request.current && await checkWrite('item', request.current)) {
+        setError(confirmed);
+        return;
+      }
       // Prepare interval values: send null for hidden field
       const finalIntervalKm = measurementMode !== 'calendar' ? kmValue : null;
       const finalIntervalDays = measurementMode !== 'km' ? intervalDaysParts : null;
@@ -450,39 +170,18 @@ export default function AddServiceItemForm({
         });
       }
 
-      // Success: show success message, refresh, then auto-close form
       setError(null);
-      setSuccessMessage(mode === 'edit' ? RU.items.successSaved : RU.items.successSaved);
-      
-      // Refresh only once after successful action
-      if (!hasRefreshedRef.current) {
-        hasRefreshedRef.current = true;
-        await router.refresh();
-        if (onSuccess) onSuccess();
-      }
-      
-      // Auto-close form after showing success message (800ms delay)
-      setTimeout(() => {
-        // Reset form and close
-        setTitle('');
-        setMeasurementMode('km');
-        setIntervalKm('');
-        resetCycle();
-        setNotifyBeforeDays(mode === 'create' ? '30' : '');
-        setNote('');
-        setSuccessMessage(null);
-        setIsOpen(false);
-        
-        // If edit mode and onReturnToDetails is provided, return to Item Details Sheet
-        if (mode === 'edit' && initialItem && onReturnToDetails) {
-          onReturnToDetails(initialItem.id);
-        } else {
-          // Otherwise, use standard close behavior
-          if (onClose) onClose();
-        }
-      }, 800);
+      setTitle('');
+      setMeasurementMode('km');
+      setIntervalKm('');
+      resetCycle();
+      setNotifyBeforeDays('30');
+      setNote('');
+      setIsOpen(false);
+      onSuccess?.();
+      if (mode === 'edit' && initialItem && onReturnToDetails) onReturnToDetails(initialItem.id);
+      else onClose?.();
     } catch (err) {
-      setSuccessMessage(null); // Clear success message on error
       const errorMessage = err instanceof Error ? err.message : (mode === 'edit' ? RU.items.errorUpdateFailed : RU.items.errorFailedToAdd);
       // Map known errors to RU strings
       if (errorMessage.includes('At least one interval') || errorMessage.includes('хотя бы один интервал')) {
@@ -492,9 +191,10 @@ export default function AddServiceItemForm({
       } else if (errorMessage.includes('положительным числом') || errorMessage.includes('positive')) {
         setError(RU.items.errorInvalidInterval);
       } else {
-        setError(errorMessage);
+        setError(unconfirmed);
       }
     } finally {
+      saving.current = false;
       setIsSubmitting(false);
     }
   };
@@ -528,6 +228,7 @@ export default function AddServiceItemForm({
   };
 
   const handleCancel = () => {
+    if (saving.current || (error === unconfirmed && !confirm(t('Изменения не сохранены. Закрыть форму?')))) return;
     setIsOpen(false);
     if (mode === 'create') {
       setTitle('');
@@ -538,7 +239,6 @@ export default function AddServiceItemForm({
       setNote('');
     }
     setError(null);
-    setSuccessMessage(null);
     if (onClose) onClose();
   };
 
@@ -547,7 +247,7 @@ export default function AddServiceItemForm({
   };
 
   // Swipe-to-close gesture for main form
-  useSwipeToClose<HTMLFormElement>(formRef, handleCancel, isOpen && !showDeleteConfirm);
+  useSwipeToClose<HTMLFormElement>(formRef, handleCancel, isOpen && !showDeleteConfirm && !isSubmitting);
 
   // Swipe-to-close gesture for delete confirmation
   useSwipeToClose<HTMLDivElement>(deleteConfirmRef, handleDeleteCancel, isOpen && showDeleteConfirm);
@@ -560,12 +260,15 @@ export default function AddServiceItemForm({
         onClick={() => setIsOpen(true)}
         className="add-mileage-button"
       >
-        {RU.items.addItem}
+        <Icon name="plus" />{RU.items.addItem}
       </button>
       )}
       {isOpen && (
     <ModalSheet label={mode === 'edit' ? RU.items.editTitle : RU.items.formTitle} onClose={handleCancel} busy={isSubmitting} dismissOnBackdrop={mode === 'edit'} returnFocusSelector=".add-mileage-button">
-      <form ref={formRef} onSubmit={handleSubmit} className="add-mileage-form">
+      <form ref={formRef} onInvalid={e => {
+        const panel = (e.target as HTMLElement).closest('details');
+        if (panel) panel.open = true;
+      }} onSubmit={handleSubmit} className="add-mileage-form">
         <div className="form-header">
           {/* Grabber bar - iOS style */}
           <div className="sheet-grabber" />
@@ -579,14 +282,13 @@ export default function AddServiceItemForm({
               aria-label={RU.common.close}
               disabled={isSubmitting}
             >
-              ×
+              <Icon name="close" />
             </button>
           </div>
         </div>
 
         <div className="form-content">
-          {error && <div className="error-message">{errorMessageText(error)}</div>}
-          {successMessage && <div className="success-message">{successMessage}</div>}
+
 
           <div className="form-field">
           <label htmlFor="title">{RU.items.titleLabel}</label>
@@ -637,7 +339,7 @@ export default function AddServiceItemForm({
           <div className="form-field">
             <label htmlFor="intervalKm">
               {RU.items.intervalKmLabel}
-              <span style={{ color: '#dc2626' }}> *</span>
+              <span style={{ color: 'var(--r)' }}> *</span>
             </label>
             <input
               id="intervalKm"
@@ -659,7 +361,7 @@ export default function AddServiceItemForm({
           <div className="form-field">
             <label>
               {RU.items.intervalCalendarLabel}
-              <span style={{ color: '#dc2626' }}> *</span>
+              <span style={{ color: 'var(--r)' }}> *</span>
             </label>
             <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>
               {([
@@ -677,10 +379,24 @@ export default function AddServiceItemForm({
           </div>
         )}
 
+        {mode === 'create' && <div className="form-field">
+          <label><input type="checkbox" checked={first} onChange={e => { setFirst(e.target.checked); setStarted(true); }}/> {t('Указать последнюю замену')}</label>
+          {first && <>
+            <input aria-label={RU.items.serviceEvent.changeDate} type="datetime-local" required className="date-input"
+              value={replacement.date} onChange={e=>replacement.setDate(e.target.value)}/>
+            <label>{RU.items.serviceEvent.mileageLabel}<input inputMode="numeric" required className="mileage-input"
+              value={formatMileageInput(replacement.value)} onChange={e=>replacement.manual(e.target.value)}/></label>
+            <small>{replacement.conflict && <span role="alert">{replacement.conflict}<br /></span>}{replacement.label} · <button type="button" className="toggle-button" onClick={()=>replacement.manual(null)}>{t('Пересчитать')}</button></small>
+          </>}
+        </div>}
+        <details className="thresholds">
+          <summary>{RU.items.details.calcNotifyThresholds} · {notifyBeforeDays} {RU.units.daysShort}
+            {measurementMode !== 'calendar' && warnKm && <> · {warnKm} {RU.common.km}</>}
+          </summary>
         <div className="form-field">
           <label htmlFor="notifyBeforeDays">
             {RU.items.notifyBeforeDaysLabel}
-            <span style={{ color: '#dc2626' }}> *</span>
+            <span style={{ color: 'var(--r)' }}> *</span>
           </label>
           <input
             id="notifyBeforeDays"
@@ -700,16 +416,7 @@ export default function AddServiceItemForm({
 
         {measurementMode !== 'calendar' && <label className="form-field">{t('Напомнить за (км)')}
           <input type="number" min="1" value={warnKm} onChange={e=>setWarnKm(e.target.value)} className="mileage-input"/></label>}
-        {mode === 'create' && <div className="form-field">
-          <label><input type="checkbox" checked={first} onChange={e=>setFirst(e.target.checked)}/> {t('Указать последнюю замену')}</label>
-          {first && <>
-            <input aria-label={RU.items.serviceEvent.changeDate} type="datetime-local" required className="date-input"
-              value={replacement.date} onChange={e=>replacement.setDate(e.target.value)}/>
-            <label>{RU.items.serviceEvent.mileageLabel}<input inputMode="numeric" required className="mileage-input"
-              value={formatMileageInput(replacement.value)} onChange={e=>replacement.manual(e.target.value)}/></label>
-            <small>{replacement.conflict && <span role="alert">{replacement.conflict}<br /></span>}{replacement.label} · <button type="button" className="toggle-button" onClick={()=>replacement.manual(null)}>{t('Пересчитать')}</button></small>
-          </>}
-        </div>}
+        </details>
         <div className="form-field">
           <label htmlFor="note">{RU.items.noteLabel}</label>
           <textarea
@@ -738,6 +445,7 @@ export default function AddServiceItemForm({
         )}
         </div>
 
+        {error && <div className="error-message" role="alert">{errorMessageText(error)}</div>}
         <div className="form-actions">
           <button
             type="button"
@@ -749,7 +457,7 @@ export default function AddServiceItemForm({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || !!successMessage || !title.trim()}
+            disabled={isSubmitting || !title.trim()}
             className="submit-button"
           >
             {isSubmitting 
@@ -777,7 +485,7 @@ export default function AddServiceItemForm({
                   aria-label={RU.common.close}
                   disabled={isSubmitting}
                 >
-                  ×
+                  <Icon name="close" />
                 </button>
               </div>
             </div>

@@ -2,6 +2,9 @@
 
 import { useCopy } from '@/lib/i18n/client';
 
+import { checkWrite } from '@/lib/actions/checkWrite';
+import { Icon } from './Icon';
+import { useToast } from './ToastProvider';
 import ModalSheet from './ModalSheet';
 
 import { useState, useRef, useEffect } from 'react';
@@ -25,6 +28,7 @@ interface AddMileageFormProps {
 
 export default function AddMileageForm({ buttonLabel, lastMileageKm = null, latestReadingAt = null }: AddMileageFormProps = {}) {
   const { formatMileageInput, formatNumber, displayDateTime, RU, t, intlLocale, errorMessageText } = useCopy();
+  const toast = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [mileageKm, setMileageKm] = useState('');
   const [appMode, setAppMode] = useState<AppMode>(AppMode.LIVE);
@@ -94,8 +98,12 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
     }
   }, [isOpen]);
 
+  const saving = useRef(false);
+  const unconfirmed = t('Сохранение не подтверждено. Проверьте запись перед повтором.');
+  const confirmed = t('Предыдущая запись уже сохранена. Проверьте её перед изменением.');
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return;
     setError(null);
     setIsSubmitting(true);
 
@@ -129,7 +137,12 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
       return;
     }
 
+    saving.current = true;
     try {
+      if (request.current && await checkWrite('reading', request.current)) {
+        setError(confirmed);
+        return;
+      }
       const result = await addOdometerEntry({
         requestId: request.current ??= crypto.randomUUID(),
         occurredAt: submissionOccurredAt,
@@ -137,6 +150,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
         note: note ? trimWhitespace(note) : null,
       });
       if (!result.ok) {
+        request.current = null;
         setError(addMileageErrorText({ RU, displayDateTime }, result));
         return;
       }
@@ -157,6 +171,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
       }
 
       // Success: reset form and close
+      toast.success({ title: t('Замер сохранён') });
       request.current = null;
       setMileageKm('');
       setNote('');
@@ -174,13 +189,16 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
     } catch (err) {
       // Unexpected failure (session, database, network): never show server details.
       console.error('Failed to add odometer entry', err);
-      setError(addMileageErrorText({ RU, displayDateTime }, { reason: 'unexpected' }));
+      setError(unconfirmed);
     } finally {
+      saving.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleCancel = () => {
+    if (saving.current || (error === unconfirmed && !confirm(t('Изменения не сохранены. Закрыть форму?')))) return;
+    request.current = null;
     setIsOpen(false);
     setMileageKm('');
     setNote('');
@@ -190,7 +208,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
   };
 
   // Swipe-to-close gesture
-  useSwipeToClose<HTMLFormElement>(formRef, handleCancel, isOpen);
+  useSwipeToClose<HTMLFormElement>(formRef, handleCancel, isOpen && !isSubmitting);
 
   // Recomputed on every keystroke; nothing is shown for empty, partial or invalid input.
   const gainPreview = previewEntryGain(mileageKm, lastMileageKm);
@@ -203,7 +221,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
         className="add-mileage-button"
         data-add-mileage-trigger
       >
-        {buttonLabel ?? RU.home.addMileage}
+        <Icon name="plus" />{buttonLabel ?? RU.home.addMileage}
       </button>
       {isOpen && (
     <ModalSheet label={RU.mileageForm.title} onClose={handleCancel} busy={isSubmitting} returnFocusSelector="[data-add-mileage-trigger]">
@@ -221,19 +239,16 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
               aria-label={RU.common.close}
               disabled={isSubmitting}
             >
-              ×
+              <Icon name="close" />
             </button>
           </div>
         </div>
 
         <div className="form-content">
-          {error && <div className="error-message">{errorMessageText(error)}</div>}
+
 
           <div className="form-field">
-            <label htmlFor="mileageKm">{RU.mileageForm.mileageLabel}</label>
-            <p className="form-field-hint" id="readingHint">
-              {t('Введите показание одометра. Это можно сделать в любое время дня')}
-            </p>
+            <label htmlFor="mileageKm">{t('Показание одометра, км')}</label>
             <input
               ref={mileageInputRef}
               id="mileageKm"
@@ -248,8 +263,10 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
               className="mileage-input"
               aria-describedby={lastMileageKm !== null ? 'readingHint mileageGainPreview' : 'readingHint'}
             />
+            {lastMileageKm !== null && <small>{RU.home.lastMeasurement} · {formatNumber(lastMileageKm)} {RU.common.km}</small>}
             {lastMileageKm !== null && <button type="button" className="btn-secondary" disabled={isSubmitting}
               onClick={() => setMileageKm(String(lastMileageKm))}>{t('Пробег не изменился')}</button>}
+            <p className="form-field-hint" id="readingHint">{t('Вносите показание в любое время дня.')}</p>
             {lastMileageKm !== null && (
               <p id="mileageGainPreview" className="form-field-hint mileage-gain-preview" aria-live="polite" data-gain={gainPreview.kind}>
                 {gainPreview.kind === 'gain'
@@ -281,28 +298,13 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
                 </div>
               </div>
             ) : (
-              // LIVE mode: allow date picking (existing behavior)
               <>
-                <button
-                  type="button"
-                  onClick={() => setShowDate(!showDate)}
-                  className="toggle-button"
-                  disabled={isSubmitting}
-                >
-                  {showDate ? t('Вернуть текущее время') :
-                    <>{t('Сегодня')}, {occurredAt.slice(11, 16)} · {t('Изменить')}</>}
-                </button>
-                {showDate && (
-                  <div style={{ marginTop: 'var(--sp-2, 0.5rem)' }}>
-                    <input
-                      type="datetime-local" required aria-label={t('Дата и время замера')}
-                      value={occurredAt}
-                      onChange={(e) => setOccurredAt(e.target.value)}
-                      disabled={isSubmitting}
-                      className="date-input"
-                    />
-                  </div>
-                )}
+                <label htmlFor="readingTime">{t('Дата и время замера')}</label>
+                <input type="datetime-local" id="readingTime" required value={occurredAt}
+                  onChange={e => { setShowDate(true); setOccurredAt(e.target.value); }}
+                  disabled={isSubmitting} className="date-input" />
+                <button type="button" onClick={() => { setShowDate(false); setOccurredAt(toDateTimeLocalValue(new Date())); }}
+                  className="toggle-button" disabled={isSubmitting}>{t('Вернуть текущее время')}</button>
               </>
             )}
           </div>
@@ -331,6 +333,7 @@ export default function AddMileageForm({ buttonLabel, lastMileageKm = null, late
           </div>
         </div>
 
+        {error && <div className="error-message" role="alert">{errorMessageText(error)}</div>}
         <div className="form-actions">
           <button
             type="button"

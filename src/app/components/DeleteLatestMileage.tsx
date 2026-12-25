@@ -2,6 +2,7 @@
 
 import { useCopy } from '@/lib/i18n/client';
 
+import { LocalDateTime } from './LocalDateTime';
 import ModalSheet from './ModalSheet';
 
 import { useState, useRef } from 'react';
@@ -10,15 +11,16 @@ import { deleteLatestOdometerEntry } from '@/lib/actions/odometerActions';
 import { useSwipeToClose } from './useSwipeToClose';
 
 interface DeleteLatestMileageProps {
+  latestEntry: import('@/lib/db/types').OdometerEntry;
   isOpen: boolean;
   onClose: () => void;
 }
 
 export default function DeleteLatestMileage({
-  isOpen,
+  isOpen, latestEntry,
   onClose,
 }: DeleteLatestMileageProps) {
-  const { RU, errorMessageText } = useCopy();
+  const { formatNumber, RU, errorMessageText } = useCopy();
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -29,7 +31,7 @@ export default function DeleteLatestMileage({
     setIsDeleting(true);
 
     try {
-      await deleteLatestOdometerEntry();
+      await deleteLatestOdometerEntry(latestEntry.id);
       // Success: close and refresh
       setIsDeleting(false);
       onClose();
@@ -83,6 +85,7 @@ export default function DeleteLatestMileage({
           {error && <div className="error-message">{errorMessageText(error)}</div>}
 
           <div className="form-field">
+            <b><LocalDateTime iso={latestEntry.occurred_at} /> · {formatNumber(latestEntry.mileage_km)} {RU.common.km}</b>
             <p className="delete-confirm-message">{RU.history.delete.confirmMessage}</p>
           </div>
         </div>
