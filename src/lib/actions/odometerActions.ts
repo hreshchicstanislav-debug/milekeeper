@@ -317,19 +317,11 @@ export async function deleteLatestOdometerEntry(expectedId?: string): Promise<st
  * @throws Error if no entries exist, mileage is invalid, or update fails
  */
 export async function updateLatestOdometerEntry(
-  input: { mileageKm: number; occurredAt: Date; note?: string | null }
+  input: { expected: OdometerEntry; mileageKm: number; occurredAt: Date; note?: string | null }
 ): Promise<OdometerEntry> {
   const { supabase, userId } = await getRlsClientAndUserId();
   
-  // Fetch the latest entry
-  const latest = await getLatestOdometerEntry('UpdateLatestOdometerEntry');
-  
-  if (latest === null) {
-    throw new Error('Нет записей для редактирования');
-  }
-  
-  // Fetch the second latest entry for validation
-  // Get top 2 entries ordered by occurred_at desc, then mileage_km desc
+  // One ordered read gives both the row being edited and its predecessor.
   const { data: topEntries, error: fetchError } = await supabase
     .from('odometer_entries')
     .select('*')
@@ -342,7 +334,8 @@ export async function updateLatestOdometerEntry(
     throw new Error(`Failed to fetch entries: ${fetchError.message}`);
   }
   
-  // The first entry is the latest, the second (if exists) is the previous one
+  const latest = topEntries?.[0];
+  if (!latest || latest.id !== input.expected.id) throw new Error('Latest reading changed');
   const previousEntry = topEntries && topEntries.length > 1 ? topEntries[1] : null;
   
   // Validate mileage monotonicity
@@ -357,8 +350,8 @@ export async function updateLatestOdometerEntry(
     throw new Error('Пробег должен быть положительным числом');
   }
   
-  // Update the latest entry
-  const { data, error } = await supabase
+  // Reject concurrent edits, even if the row is still the latest.
+  const update = supabase
     .from('odometer_entries')
     .update({
       mileage_km: input.mileageKm,
@@ -367,6 +360,11 @@ export async function updateLatestOdometerEntry(
     })
     .eq('id', latest.id)
     .eq('user_id', userId)
+    .eq('occurred_at', input.expected.occurred_at)
+    .eq('mileage_km', input.expected.mileage_km);
+  const { data, error } = await (input.expected.note === null
+    ? update.is('note', null)
+    : update.eq('note', input.expected.note))
     .select()
     .single();
   

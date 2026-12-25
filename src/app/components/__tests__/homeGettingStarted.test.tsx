@@ -5,8 +5,9 @@ const mocks = vi.hoisted(() => ({ pathname: '/', max: vi.fn(), entries: vi.fn(),
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter:()=>({refresh:vi.fn()}) }));
 vi.mock('next/link', () => ({ default: ({ prefetch, children, ...props }: any) => <a {...props}>{children}</a> }));
 vi.mock('@/lib/i18n/server', async () => ({ getCopy: async () => (await import('@/lib/i18n/copy')).createCopy(mocks.pathname.startsWith('/en') ? 'en' : 'ru') }));
+vi.mock('@/lib/supabase/rlsServerClient', () => ({ requireCurrentUserId: async () => 'test' }));
 vi.mock('@/lib/actions/odometerActions', () => ({ getMaxMileageEntry: mocks.max, listOdometerEntries: mocks.entries }));
-vi.mock('@/lib/actions/serviceActions', () => ({ listServiceItems: mocks.items, listLastServiceEventsForItems: mocks.events }));
+vi.mock('@/lib/actions/serviceActions', () => ({ listMaintenance: async () => ({ items: await mocks.items(), lastEvents: await mocks.events() }) }));
 vi.mock('../AddMileageForm', () => ({ default: ({ buttonLabel }: any) => <button>{buttonLabel || 'mileage form'}</button> }));
 vi.mock('../AddServiceItemForm', () => ({ default: () => <button>item form</button> }));
 vi.mock('../HomeContentClient', () => ({ default: ({ children }: any) => <div>{children}</div> }));

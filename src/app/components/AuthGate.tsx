@@ -1,9 +1,11 @@
 'use client';
 
+import { confirmUser, discardRejectedSession, lockPrivateView, observeUser } from './PrivateSnapshot';
+import { stripLocale, localizedPath, localeFromPath } from '@/lib/i18n/routing';
 import {forgetDevice} from '@/lib/notifications/browser';
 import { useCopy } from '@/lib/i18n/client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createBrowserClient } from '@/lib/supabase/browserClient';
 import { authRedirect, getBrowserSession, type BrowserAuthState } from '@/lib/auth/browserSession';
@@ -14,16 +16,25 @@ export default function AuthGate() {
   const pathname = usePathname();
   const pathRef = useRef(pathname);
   const lastRedirect = useRef<{ pathname: string; destination: string } | null>(null);
-  pathRef.current = pathname;
+  useLayoutEffect(() => { pathRef.current = pathname; }, [pathname]);
   const supabase = useMemo(() => createBrowserClient(), []);
   const [state, setState] = useState<BrowserAuthState>({ phase: 'unknown' });
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const manager = getBrowserSession();
-    const unsubscribe = manager.subscribe(setState);
+    const isPrivate = () => !pathRef.current.startsWith('/auth/') && stripLocale(pathRef.current) !== '/login';
+    const unsubscribe = manager.subscribe(next => {
+      setState(next);
+      if (next.phase === 'authed') confirmUser();
+      if (!isPrivate()) return;
+      if (next.phase === 'anon') lockPrivateView();
+      if (next.phase === 'reauth') discardRejectedSession(localizedPath('/login', localeFromPath(pathRef.current)));
+    });
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.user?.id) observeUser(session.user.id);
+      if (event === 'SIGNED_OUT' && isPrivate() && manager.state.phase !== 'logging-out') lockPrivateView();
       // Auth JS holds a storage lock while notifying subscribers. SDK calls
       // must run after this callback returns. Callback page owns OAuth completion.
       const timer = setTimeout(() => {
@@ -42,18 +53,37 @@ export default function AuthGate() {
     // iOS can freeze a tab/PWA for hours. Check SDK storage after resuming;
     // do not retry a failed recovery repeatedly on focus/online events.
     let resuming = false;
-    const resume = () => {
-      if (document.visibilityState === 'hidden' || manager.state.phase !== 'authed') return;
-      if (resuming) return;
+    let lastResume = -Infinity;
+    const suspend = () => {
+      lastResume = -Infinity;
+      if (isPrivate()) lockPrivateView();
+    };
+    const resume = (event: Event) => {
+      if (document.hidden) { lastResume = -Infinity; return; }
+      if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return;
+      if (!isPrivate() || resuming || performance.now() - lastResume < 750) return;
+      if (manager.state.phase !== 'authed' && manager.state.phase !== 'syncing') return;
+      lastResume = performance.now();
       resuming = true;
-      void manager.synchronize().then(ok=>{
-        if(ok && !document.querySelector('dialog[open], form:focus-within, .mk-settings[open]'))router.refresh();
+      void manager.synchronize().then(ok => {
+        if (ok && isPrivate()) window.dispatchEvent(new Event('mk-resume'));
       }).finally(() => { resuming = false; });
     };
+    // Removal of this marker follows confirmed cookie clearance in another tab.
+    const signedOutElsewhere = (event: StorageEvent) => {
+      if (event.key === 'mk_auth_cookie_sync_v1' && event.newValue === null && isPrivate()) {
+        lockPrivateView();
+        window.location.replace(localizedPath('/login', localeFromPath(pathRef.current)));
+      }
+    };
+    window.addEventListener('storage', signedOutElsewhere);
+    window.addEventListener('pagehide', suspend);
     window.addEventListener('pageshow', resume);
     window.addEventListener('online', resume);
     document.addEventListener('visibilitychange', resume);
     return () => {
+      window.removeEventListener('storage', signedOutElsewhere);
+      window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', resume);
       window.removeEventListener('online', resume);
       document.removeEventListener('visibilitychange', resume);
@@ -70,7 +100,8 @@ export default function AuthGate() {
     if (lastRedirect.current?.pathname !== pathname) lastRedirect.current = null;
     if (destination && lastRedirect.current?.destination !== destination) {
       lastRedirect.current = { pathname, destination };
-      router.replace(destination);
+      if (state.phase === 'anon') window.location.replace(destination);
+      else router.replace(destination);
     }
   }, [state, pathname, router]);
 
@@ -96,11 +127,11 @@ export default function AuthGate() {
   // open private app needs recovery in the top layer above unsaved forms.
   if (loginPage) return <div style={{ padding: 'var(--sp-3, 0.75rem)' }}>{recoveryActions}</div>;
   return (
-    <dialog ref={dialogRef} aria-label={t('Восстанавливаем сессию…')}
+    <dialog ref={dialogRef} onCancel={event => { if (state.phase === 'reauth') event.preventDefault(); }} aria-label={t('Восстанавливаем сессию…')}
       style={{ width: 'min(90vw, 32rem)', borderRadius: '1rem', border: 0,
         background: 'var(--app-bg, white)', padding: 'var(--sp-5, 1.5rem)' }}>
       {recoveryActions}
-      <button className="btn-secondary" style={{ marginTop: '0.75rem' }} type="button" onClick={() => dialogRef.current?.close()}>{t('Закрыть')}</button>
+      {state.phase !== 'reauth' && <button className="btn-secondary" style={{ marginTop: '0.75rem' }} type="button" onClick={() => dialogRef.current?.close()}>{t('Закрыть')}</button>}
     </dialog>
   );
 }

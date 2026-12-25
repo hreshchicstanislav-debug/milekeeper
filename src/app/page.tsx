@@ -1,7 +1,9 @@
+import { PrivateSnapshot } from '@/app/components/PrivateSnapshot';
+import { requireCurrentUserId } from '@/lib/supabase/rlsServerClient';
 import { reviewedEvent } from '@/lib/service/replacementMileage';
 import { getCopy } from '@/lib/i18n/server';
 import { getMaxMileageEntry, listOdometerEntries } from '@/lib/actions/odometerActions';
-import { listServiceItems, listLastServiceEventsForItems } from '@/lib/actions/serviceActions';
+import { listMaintenance } from '@/lib/actions/serviceActions';
 
 import { calculateDailyMileageRateToBe } from '@/lib/service/dailyMileageRateToBe';
 import { calcServiceStatus } from '@/lib/service/calcServiceStatus';
@@ -21,7 +23,7 @@ import { LocalDateTime } from '@/app/components/LocalDateTime';
 import { latestMileageGain } from '@/lib/mileage/mileageGain';
 import { pickLatestReading } from '@/lib/mileage/readingChronology';
 
-// Force dynamic rendering to ensure fresh data on every request
+// Server responses are always private and dynamic.
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const fetchCache = 'force-no-store';
@@ -57,6 +59,9 @@ function logDevGuestModeOnce() {
   );
 }
 
+// Reuse visited RSC segments in this tab only. Writes invalidate the root layout.
+export const unstable_dynamicStaleTime = 60;
+
 export default async function Home() {
   const { RU, t, formatNumber, path } = await getCopy();
   // Start DB profiler scope (dev-only)
@@ -70,7 +75,8 @@ export default async function Home() {
   const devGuestEnabled = isDevGuestEnabled();
   let maxMileageEntry: Awaited<ReturnType<typeof getMaxMileageEntry>> = null;
   let odometerEntries: Awaited<ReturnType<typeof listOdometerEntries>> = [];
-  let serviceItems: Awaited<ReturnType<typeof listServiceItems>> = [];
+  let serviceItems: Awaited<ReturnType<typeof listMaintenance>>['items'] = [];
+  let lastEventsMap: Awaited<ReturnType<typeof listMaintenance>>['lastEvents'] = {};
 
   // Phase 1: Load independent data in parallel (all start simultaneously)
   const phase1Results = await Promise.allSettled([
@@ -81,7 +87,7 @@ export default async function Home() {
       profiler.wrap('odometer:list', () => listOdometerEntries())
     ),
     time('home:load-items', () =>
-      profiler.wrap('service:items:list', () => listServiceItems())
+      profiler.wrap('service:items:list', () => listMaintenance())
     ),
   ]);
 
@@ -98,7 +104,8 @@ export default async function Home() {
     ) {
       maxMileageEntry = maxMileageEntryResult.value;
       odometerEntries = odometerEntriesResult.value;
-      serviceItems = serviceItemsResult.value;
+      serviceItems = serviceItemsResult.value.items;
+      lastEventsMap = serviceItemsResult.value.lastEvents;
     }
   } else if (!devGuestEnabled) {
     throw toError(phase1Rejections[0].reason);
@@ -111,16 +118,6 @@ export default async function Home() {
     }
     // Dev-guest mode: all phase-1 failures are auth-related, so continue with empty/null defaults.
   }
-
-  // Phase 2: Load dependent data (requires serviceItems from phase 1)
-  const lastEventsMap = await time('home:load-events', async () => {
-    if (serviceItems.length === 0) {
-      return {};
-    }
-    return profiler.wrap('service:events:lastForItems', () => 
-      listLastServiceEventsForItems(serviceItems.map(item => item.id))
-    );
-  });
 
   // Log total timing and DB profiler summary (dev-only)
   if (process.env.NODE_ENV !== 'production') {
@@ -166,6 +163,7 @@ export default async function Home() {
 
   return (
     <HomeContentClient>
+      {!devGuestEnabled && <PrivateSnapshot userId={await requireCurrentUserId()} revision={+appNow} zone={zone} />}
       {maxMileageEntry && currentMileage !== null && <section className="mileage-card" data-testid="home-last-reading">
         <small>{estimated ? t('Расчётный пробег сейчас') : t('Показание одометра')}</small>
         <div className="mileage-value">

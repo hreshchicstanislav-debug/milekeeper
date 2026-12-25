@@ -1,3 +1,5 @@
+import { PrivateSnapshot } from '@/app/components/PrivateSnapshot';
+import { requireCurrentUserId } from '@/lib/supabase/rlsServerClient';
 import { notFound } from 'next/navigation';
 import { listServiceItems, listServiceEventsByItem } from '@/lib/actions/serviceActions';
 import { reviewedEvent } from '@/lib/service/replacementMileage';
@@ -43,18 +45,21 @@ export default async function ItemDetailsPage({ params, searchParams }: PageProp
   const activeTab = tab === 'calc' ? 'calc' : 'history';
   
   return (
-    <ItemDetailsPageClient
-      item={item}
-      now={appNow.toISOString()}
-      reliable={dailyRateResult.confidence !== 'low' && !dailyRateResult.stale}
-      stale={dailyRateResult.stale}
-      latestOdometer={latestOdometer}
-      estimatedOdometer={estimatedOdometer}
-      history={history}
-      visible={visible}
-      dailyKmRate={forecastDailyKmRate}
-      initialTab={activeTab}
-    />
+    <>
+      <PrivateSnapshot userId={await requireCurrentUserId()} revision={+appNow} zone={zone} />
+      <ItemDetailsPageClient
+        item={item}
+        now={appNow.toISOString()}
+        reliable={dailyRateResult.confidence !== 'low' && !dailyRateResult.stale}
+        stale={dailyRateResult.stale}
+        latestOdometer={latestOdometer}
+        estimatedOdometer={estimatedOdometer}
+        history={history}
+        visible={visible}
+        dailyKmRate={forecastDailyKmRate}
+        initialTab={activeTab}
+      />
+    </>
   );
 }
 

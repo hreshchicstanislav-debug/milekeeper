@@ -6,12 +6,18 @@ import { useCopy } from '@/lib/i18n/client';
 import { Icon } from './Icon';
 import Link from 'next/link';
 import PendingLink from './PendingLink';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useOptimistic, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
 
 export default function BottomNav() {
   const { RU, t, path } = useCopy();
   const pathname = stripLocale(usePathname());
+  const [selected, select] = useOptimistic(pathname);
+  const [pending, navigate] = useTransition();
+  const intent = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!pending) intent.current = null;
+  }, [pending, pathname]);
   const navRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
@@ -34,12 +40,21 @@ export default function BottomNav() {
   return (
     <nav ref={navRef} className="bottom-nav" aria-label={t("Основная навигация")}>
       {navItems.map((item) => {
-        const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(`${item.href}/`));
+        const isActive = selected === item.href || (item.href !== '/' && selected.startsWith(`${item.href}/`));
         return (
           <Link
             key={item.href}
             href={path(item.href)}
-            prefetch={pathname === '/login' || pathname === '/auth/callback' || pathname === '/auth/recover' ? false : undefined}
+            prefetch={pathname === '/login' || pathname.startsWith('/auth/') ? false : undefined}
+            scroll={false}
+            onNavigate={event => {
+              if (intent.current === item.href || (!intent.current && pathname === item.href && !location.search)) {
+                event.preventDefault();
+                return;
+              }
+              intent.current = item.href;
+              navigate(() => select(item.href));
+            }}
             aria-current={isActive ? 'page' : undefined}
             className={`nav-item ${isActive ? 'active' : ''}`}
           >

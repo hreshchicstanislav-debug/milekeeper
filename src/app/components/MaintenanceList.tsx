@@ -1,23 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useLayoutEffect } from 'react';
 import { useCopy } from '@/lib/i18n/client';
 import { compactStatus, type MaintenanceRow } from '@/lib/service/maintenanceDisplay';
 import PendingLink from './PendingLink';
 import { Icon, partIcon } from './Icon';
 
-let listPosition: number | undefined;
-
 export default function MaintenanceList({ rows, home = false }: { rows: MaintenanceRow[]; home?: boolean }) {
   const { path, t, locale } = useCopy();
-  useLayoutEffect(() => {
-    if (home || listPosition == null) return;
-    const position = listPosition;
-    listPosition = undefined;
-    const id = requestAnimationFrame(() => window.scrollTo(0, position));
-    return () => cancelAnimationFrame(id);
-  }, [home]);
   const mixed = rows.some(row => row.mixed || row.basis !== rows[0].basis);
   return <>
     {!home && rows.some(row => row.ratio !== null) && <p className="scale-hint">
@@ -28,7 +18,6 @@ export default function MaintenanceList({ rows, home = false }: { rows: Maintena
       {rows.map(row => {
         const label = row.basis === 'km' ? t('По одометру') : t('По календарю');
         return <Link key={row.id} prefetch={false} href={path('/items/' + row.id)}
-          onNavigate={() => { listPosition = home ? undefined : window.scrollY; }}
           className="service-item-row" data-status={row.status}>
           <PendingLink />
           <span className="tile"><Icon name={partIcon(row.title)} /></span>

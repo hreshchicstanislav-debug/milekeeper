@@ -73,7 +73,8 @@ function Settings({ close, personal, demo }: { close: () => void; personal: bool
 export default function AppHeader({ personal, demo }: { personal: boolean; demo: boolean }) {
   const { RU, path, t } = useCopy();
   const route = stripLocale(usePathname());
-  const [open, setOpen] = useState(false);
+  const [settingsRoute, setSettingsRoute] = useState<string | null>(null);
+  if (settingsRoute !== null && settingsRoute !== route) setSettingsRoute(null);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const system = matchMedia('(prefers-color-scheme: dark)');
@@ -85,11 +86,11 @@ export default function AppHeader({ personal, demo }: { personal: boolean; demo:
       system.removeEventListener('change', refresh);
       window.removeEventListener('pageshow', refresh);
     };
-  }, [route]);
+  }, []);
   const detail = route.startsWith('/items/');
   return <header className="app-header row">
     {detail ? <>
-      <Link href={path('/items')} aria-label={t('Назад')} className="circle item-details-page-back">
+      <Link scroll={false} href={path('/items')} aria-label={t('Назад')} className="circle item-details-page-back">
         <PendingLink /><Icon name="back" />
       </Link>
       <b>{RU.nav.items}</b>
@@ -97,7 +98,7 @@ export default function AppHeader({ personal, demo }: { personal: boolean; demo:
       ? <h1>{route === '/items' ? RU.items.title : RU.history.title}</h1>
       : <div className="brand" role={route === '/' ? 'heading' : undefined} aria-level={route === '/' ? 1 : undefined} aria-label={route === '/' ? RU.nav.home : undefined}><Icon name="logo" />MileKeeper</div>}
     {!route.startsWith('/auth/') && <button aria-haspopup="dialog" className="circle settings-trigger"
-      aria-label={t('Настройки')} onClick={() => setOpen(true)}><Icon name="set" /></button>}
-    {open && <Settings close={() => setOpen(false)} personal={personal} demo={demo} />}
+      aria-label={t('Настройки')} onClick={() => setSettingsRoute(route)}><Icon name="set" /></button>}
+    {settingsRoute === route && <Settings close={() => setSettingsRoute(null)} personal={personal} demo={demo} />}
   </header>;
 }

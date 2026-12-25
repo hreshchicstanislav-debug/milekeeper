@@ -632,3 +632,6 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 22px; flex: none; 
   color: #999;
   font-weight: 300;
 }
+
+/* Keep unsaved input mounted during same-account recovery, behind the auth dialog. */
+:root[data-session-locked] :is(.app-container, .modal-sheet, .toast-overlay) { visibility: hidden; }

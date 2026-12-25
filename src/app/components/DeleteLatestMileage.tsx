@@ -6,7 +6,6 @@ import { LocalDateTime } from './LocalDateTime';
 import ModalSheet from './ModalSheet';
 
 import { useState, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { deleteLatestOdometerEntry } from '@/lib/actions/odometerActions';
 import { useSwipeToClose } from './useSwipeToClose';
 
@@ -23,19 +22,20 @@ export default function DeleteLatestMileage({
   const { formatNumber, RU, errorMessageText } = useCopy();
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
+  const saving = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
 
   const handleDelete = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setError(null);
     setIsDeleting(true);
 
     try {
       await deleteLatestOdometerEntry(latestEntry.id);
-      // Success: close and refresh
+      // Root layout revalidation comes back in the action response.
       setIsDeleting(false);
       onClose();
-      router.refresh();
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : RU.history.delete.error;
       // Map known errors to RU strings
@@ -45,10 +45,13 @@ export default function DeleteLatestMileage({
         setError(errorMessage);
       }
       setIsDeleting(false);
+    } finally {
+      saving.current = false;
     }
   };
 
   const handleCancel = () => {
+    if (saving.current) return;
     setError(null);
     onClose();
   };
