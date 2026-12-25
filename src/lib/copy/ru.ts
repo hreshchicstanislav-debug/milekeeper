@@ -15,7 +15,7 @@ export const RU = {
   },
   nav: {
     home: 'Главная',
-    items: 'Элементы',
+    items: 'Обслуживание',
     history: 'История',
   },
   home: {
@@ -42,7 +42,7 @@ export const RU = {
     lastGain: 'Последний прирост: +{value} км',
     noEntriesYet: 'Пока нет записей',
     welcomeMessage: 'Добро пожаловать в MileKeeper — ваш персональный трекер пробега и обслуживания автомобиля.',
-    addMileage: 'Добавить пробег',
+    addMileage: 'Внести пробег',
     soonMaintenance: {
       title: 'Скоро обслуживание',
     },
@@ -80,7 +80,7 @@ export const RU = {
     },
   },
   mileageForm: {
-    title: 'Добавить пробег',
+    title: 'Внести пробег',
     mileageLabel: 'Пробег (км)',
     mileagePlaceholder: 'Введите пробег',
     changeDate: 'Изменить дату',
@@ -98,7 +98,7 @@ export const RU = {
     errorDateBeforeLatest: 'Дата показания не может быть раньше последней записи пробега: {date}',
   },
   history: {
-    title: 'История пробега',
+    title: 'История',
     emptyMessage: 'Пока нет записей пробега.',
     emptyCta: 'Добавить первую запись',
     delete: {
@@ -131,11 +131,11 @@ export const RU = {
     },
   },
   items: {
-    title: 'Элементы обслуживания',
+    title: 'Обслуживание',
     emptyMessage: 'Пока нет элементов обслуживания.',
     emptyCta: 'Добавить первую сущность',
-    addItem: 'Добавить элемент',
-    formTitle: 'Добавить элемент обслуживания',
+    addItem: 'Добавить расходник',
+    formTitle: 'Новый расходник',
     editTitle: 'Редактировать элемент',
     editButton: 'Изменить',
     saveChanges: 'Сохранить изменения',

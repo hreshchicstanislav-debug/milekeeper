@@ -4,9 +4,9 @@ import { usePathname } from 'next/navigation';
 import { isDemoPath } from '@/lib/demo/routing';
 import AuthGate from './AuthGate';
 import BottomNav from './BottomNav';
-import TopBreadcrumbsBar from './TopBreadcrumbsBar';
+import AppHeader from './AppHeader';
 import ScrollLockRouteGuard from './ScrollLockRouteGuard';
-import LanguageSwitcher from './LanguageSwitcher';
+import { stripLocale } from '@/lib/i18n/routing';
 
 // Resolve streamed RSC children in a component fiber, not the <main> host fiber.
 // React 19.2 can replay a suspended host fiber without rewinding its hydration
@@ -16,16 +16,17 @@ function PageContent({ children }: { children: React.ReactNode }) {
 }
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const demo = isDemoPath(usePathname());
+  const pathname = usePathname();
+  const demo = isDemoPath(pathname);
+  const personal = !demo && stripLocale(pathname) !== '/login' && !pathname.startsWith('/auth/');
   return <>
     {!demo && <><AuthGate /><ScrollLockRouteGuard /></>}
     <div className={`app-container${demo ? ' demo-shell' : ''}`}>
       <main className="app-main">
-        <LanguageSwitcher persistPreference={!demo} />
-        {!demo && <TopBreadcrumbsBar />}
+        <AppHeader key={stripLocale(pathname)} personal={personal} demo={demo} />
         <PageContent>{children}</PageContent>
       </main>
-      {!demo && <BottomNav />}
+      {personal && <BottomNav />}
     </div>
   </>;
 }

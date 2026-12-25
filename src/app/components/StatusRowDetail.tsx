@@ -31,19 +31,10 @@ export default function StatusRowDetail({
   statusColor,
   remainingRatio,
   isPredictionReliable,
-  onClick,
   className = '',
 }: StatusRowDetailProps) {
   const { systemText } = useCopy();
-  // Calculate progress bar fill percentage
-  let progressFill = null;
-  if (remainingRatio !== null) {
-    if (remainingRatio < 0) {
-      progressFill = 1.0; // Overdue: 100% filled
-    } else {
-      progressFill = Math.max(0, Math.min(1, 1 - remainingRatio));
-    }
-  }
+  const progressFill = remainingRatio === null ? null : Math.max(0, Math.min(1, remainingRatio));
 
   return (
     <div className={`status-row-detail ${className}`.trim()}>

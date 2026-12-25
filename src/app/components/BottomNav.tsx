@@ -3,6 +3,7 @@
 import { stripLocale } from '@/lib/i18n/routing';
 import { useCopy } from '@/lib/i18n/client';
 
+import { Icon } from './Icon';
 import Link from 'next/link';
 import PendingLink from './PendingLink';
 import { useLayoutEffect, useRef } from 'react';
@@ -25,10 +26,10 @@ export default function BottomNav() {
 
   // Anonymous prefetch can cache a login redirect before OAuth cookies arrive.
   const navItems = [
-    { href: '/', label: RU.nav.home, icon: '🏠' },
-    { href: '/items', label: RU.nav.items, icon: '🔧' },
-    { href: '/history', label: RU.nav.history, icon: '📋' },
-  ];
+    { href: '/', label: RU.nav.home, icon: 'home' },
+    { href: '/items', label: RU.nav.items, icon: 'tool' },
+    { href: '/history', label: RU.nav.history, icon: 'time' },
+  ] as const;
 
   return (
     <nav ref={navRef} className="bottom-nav" aria-label={t("Основная навигация")}>
@@ -43,7 +44,7 @@ export default function BottomNav() {
             className={`nav-item ${isActive ? 'active' : ''}`}
           >
             <PendingLink />
-            <span className="nav-icon">{item.icon}</span>
+            <Icon name={item.icon} />
             <span className="nav-label">{item.label}</span>
           </Link>
         );

@@ -90,19 +90,25 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
   const review = event.review;
   useEffect(() => {
     const el = panel.current;
-    if (review && el && location.hash === '#event-' + event.id) el.open = true;
+    if (review && el && location.hash === '#event-' + event.id) {
+      el.open = true;
+      el.scrollIntoView({ block: 'start' });
+    }
   }, [event.id, review]);
   const [busy, setBusy] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState('');
   const initial = toDateTimeLocalValue(new Date(event.occurred_at));
   async function save(form: FormData | 'accept' | null) {
-    if (lock.current || (!form && !confirm(t('Удалить эту замену?')))) return;
+    if (lock.current || (!form && !confirm([t('Удалить эту замену?'), initial, formatNumber(event.mileage_km) + ' ' + RU.common.km].join(' · ')))) return;
+    setAccepting(form === 'accept');
     lock.current = true;
     setBusy(true);
     setError('');
     try {
       if (form === 'accept') {
         await changeReplacement(event, 'accept');
+        if (panel.current) panel.current.open = false;
         changed();
         return;
       }
@@ -131,9 +137,10 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
             }
           : null,
       );
+      if (panel.current) panel.current.open = false;
       changed();
     } catch {
-      setError(t('Данные изменились или нет связи. Проверьте запись и повторите попытку.'));
+      setError(t('Сохранение не подтверждено. Проверьте запись перед повтором.'));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -152,6 +159,7 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
           <p>{t('По времени между замерами')}<br />
             ≈ {formatNumber(event.mileage_km)} → <strong>≈ {formatNumber(review.suggested)} {RU.common.km}</strong>
           </p>
+          {error && accepting && <p role="alert" ref={el => { el?.scrollIntoView({ block: 'center' }); }}>{error}</p>}
           <button className="btn-primary" type="button" disabled={busy} onClick={() => save('accept')}>
             {t('Принять оценку')}
           </button>
@@ -160,7 +168,7 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
           onClick={() => { if (panel.current) panel.current.open = false; }}>{t('Позже')}</button>
         <p>{t('Введите фактический пробег в пределах показаний.')}</p>
       </div>}
-      {error && <p role="alert">{error}</p>}
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -179,10 +187,15 @@ function ReplacementEditor({ event, changed }: { event: ServiceEvent; changed: (
           {t('Примечание')}
           <input name="note" defaultValue={event.note ?? ''} />
         </label>
+        {error && !accepting && <p role="alert" ref={el => { el?.scrollIntoView({ block: 'center' }); }}>{error}</p>}
         <button className="btn-primary" disabled={busy}>
           {t('Сохранить')}
         </button>
-        <button className="btn-secondary" type="button" disabled={busy} onClick={() => save(null)}>
+        <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => { if (panel.current) { panel.current.open = false; panel.current.querySelector('summary')?.focus(); } }}>
+          {t('Отмена')}
+        </button>
+        <button className="delete-item-button" type="button" disabled={busy} onClick={() => save(null)}>
           {t('Удалить')}
         </button>
       </form>

@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.clearAllMocks(); mocks.pathname = '/en/login';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('location', { protocol: 'https:' });
-  vi.stubGlobal('document', { cookie: '', documentElement: { lang: 'ru' }, querySelector: () => null });
+  vi.stubGlobal('document', { cookie: '', documentElement: { lang: 'ru', dataset: {} }, querySelector: () => null });
   vi.stubGlobal('sessionStorage', { setItem: mocks.store });
   vi.stubGlobal('window', { location: { origin: 'https://milekeeper.test', pathname: '/en/items/123', search: '?tab=calc', hash: '#details', assign: mocks.assign }, history: { pushState: mocks.pushState } });
   mocks.oauth.mockResolvedValue({ data: { url: 'https://project.supabase.co/auth/v1/authorize' }, error: null });

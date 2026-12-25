@@ -13,7 +13,7 @@ import type { Locale } from './routing';
  * One manifest endpoint has localized copy and start_url, with a shared id
  * and scope. Language changes never create a second PWA identity.
  */
-export function createManifest(locale: Locale = 'ru'): MetadataRoute.Manifest {
+export function createManifest(locale: Locale = 'ru', dark = false): MetadataRoute.Manifest {
   return {
     id: '/',
     name: translate(locale, 'MileKeeper — пробег и обслуживание'),
@@ -30,8 +30,8 @@ export function createManifest(locale: Locale = 'ru'): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     // Both match `--app-bg` in globals.css, which is what `html, body` paints.
-    background_color: '#f2f2f7',
-    theme_color: '#f2f2f7',
+    background_color: dark ? '#101620' : '#f3f5f9',
+    theme_color: dark ? '#101620' : '#f3f5f9',
     icons: [
       {
         src: '/icon-192.png',

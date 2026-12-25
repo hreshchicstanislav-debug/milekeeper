@@ -1,3 +1,4 @@
+import AddMileageForm from '../components/AddMileageForm';
 import { getCopy } from '@/lib/i18n/server';
 import { listOdometerEntries } from '@/lib/actions/odometerActions';
 import Link from 'next/link';
@@ -40,27 +41,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <header className="page-header">
-        <h1>{RU.history.title}</h1>
-      </header>
       <div className="page-content">
+        <h2>{t('Показания одометра')}</h2>
         {entries.length === 0 ? (
           <div className="empty-state">
             <p className="empty-state-message">{RU.history.emptyMessage}</p>
-            <Link href={path('/')} className="empty-state-link">
-              {RU.history.emptyCta}
-            </Link>
           </div>
         ) : (
           <>
-            <div className="history-actions">
-              {latestEntry && (
-                <EditLatestMileageButton latestEntry={latestEntry} />
-              )}
-              <DeleteLatestMileageButton />
-            </div>
             <div className="history-list-group">
-              <div className="history-list">
+              <div className="panel history-list">
                 {entries.slice(0, visible).map((entry, index) => {
                   const previousEntry = entries[index + 1];
                   // Backdated readings can make the difference zero or negative:
@@ -69,21 +59,19 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
                   return (
                     <div key={entry.id} className={`history-row ${index === entries.length - 1 ? 'last' : ''}`}>
-                      <div className="history-item-main">
-                        <div className="history-mileage">
-                          {formatNumber(entry.mileage_km)} {RU.common.km}
-                        </div>
-                        <div className="history-meta">
-                          <span className="history-date">
-                            <LocalDateTime iso={entry.occurred_at} />
-                          </span>
-                          {deltaKm !== null && (
-                            <span className="history-delta">
-                              +{formatNumber(deltaKm)} {RU.common.km}
-                            </span>
-                          )}
-                        </div>
+                      <div className="row data">
+                        <small className="history-date"><LocalDateTime iso={entry.occurred_at} compact /></small>
+                        <b className="history-mileage">
+                          {formatNumber(entry.mileage_km)} {RU.common.km}
+                          {deltaKm !== null && <small className="history-delta">+{formatNumber(deltaKm)} {RU.common.km}</small>}
+                          {previousEntry?.mileage_km === entry.mileage_km && <small>{t('Пробег не изменился')}</small>}
+                        </b>
                       </div>
+                      {latestEntry && latestEntry.id === entry.id && <details className="history-actions">
+                        <summary>{t('Действия с замером')}</summary>
+                        <EditLatestMileageButton latestEntry={latestEntry} />
+                        <DeleteLatestMileageButton latestEntry={latestEntry} />
+                      </details>}
                       {entry.note && (
                         <div className="history-note">{entry.note}</div>
                       )}
@@ -98,6 +86,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             )}
           </>
         )}
+        <AddMileageForm lastMileageKm={latestEntry?.mileage_km} latestReadingAt={latestEntry?.occurred_at} />
       </div>
     </>
   );

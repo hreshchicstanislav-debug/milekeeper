@@ -25,9 +25,10 @@ interface LocalDateTimeProps {
    */
   fallback?: string;
   dateOnly?: boolean;
+  compact?: boolean;
 }
 
-export function LocalDateTime({ iso, fallback = '—', dateOnly = false }: LocalDateTimeProps) {
+export function LocalDateTime({ iso, fallback = '—', dateOnly = false, compact = false }: LocalDateTimeProps) {
   const { displayDateTime, intlLocale } = useCopy();
   const hydrated = useHydrated();
   // Handle missing or null/undefined values
@@ -48,7 +49,10 @@ export function LocalDateTime({ iso, fallback = '—', dateOnly = false }: Local
     // The browser owns the display timezone. A stable SSR placeholder prevents
     // hydration from retaining a server-timezone value or remounting forms.
     return <time dateTime={date.toISOString()}>{hydrated
-      ? dateOnly ? date.toLocaleDateString(intlLocale) : displayDateTime(date)
+      ? compact ? date.toLocaleString(intlLocale, {
+          day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+          ...(date.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+        }) : dateOnly ? date.toLocaleDateString(intlLocale) : displayDateTime(date)
       : fallback}</time>;
   } catch (error) {
     // If parsing fails, show fallback

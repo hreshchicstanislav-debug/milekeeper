@@ -5,7 +5,9 @@ import { useCopy } from '@/lib/i18n/client';
 import { useState } from 'react';
 import DeleteLatestMileage from '@/app/components/DeleteLatestMileage';
 
-export default function DeleteLatestMileageButton() {
+export default function DeleteLatestMileageButton({ latestEntry }: {
+  latestEntry: import('@/lib/db/types').OdometerEntry;
+}) {
   const { RU } = useCopy();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
@@ -18,7 +20,7 @@ export default function DeleteLatestMileageButton() {
       >
         {RU.history.delete.button}
       </button>
-      <DeleteLatestMileage
+      <DeleteLatestMileage latestEntry={latestEntry}
         isOpen={isConfirmOpen}
         onClose={() => setIsConfirmOpen(false)}
       />

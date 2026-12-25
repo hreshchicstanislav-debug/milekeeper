@@ -42,6 +42,7 @@ const mocks = {
   './AuthGate': 'export default function AuthGate() { return null; }',
   './ScrollLockRouteGuard': 'export default function Guard() { return null; }',
   './BottomNav': 'export default function Nav() { return null; }',
+  './AppHeader': 'export default function Header() { return null; }',
   './TopBreadcrumbsBar': 'export default function Breadcrumbs() { return null; }',
   './LanguageSwitcher': `import React from 'react'; export default function Switch() { return <div className="language-switcher"><button>RU</button><button>EN</button></div>; }`,
 };
@@ -56,7 +57,7 @@ const options = {
   plugins: [{ name: 'fixture', setup(b) {
     b.onResolve({ filter: /^fixture$/ }, () => ({ path: 'fixture', namespace: 'fixture' }));
     b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: fixture, loader: 'jsx', resolveDir: root }));
-    b.onResolve({ filter: /^(next\/navigation|\.\/(AuthGate|ScrollLockRouteGuard|BottomNav|TopBreadcrumbsBar|LanguageSwitcher))$/ }, args => ({ path: args.path, namespace: 'mock' }));
+    b.onResolve({ filter: /^(next\/navigation|\.\/(AuthGate|ScrollLockRouteGuard|AppHeader|BottomNav|TopBreadcrumbsBar|LanguageSwitcher))$/ }, args => ({ path: args.path, namespace: 'mock' }));
     b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'jsx', resolveDir: root }));
   }}],
 };

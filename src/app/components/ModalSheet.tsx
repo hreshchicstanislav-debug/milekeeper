@@ -11,13 +11,14 @@ interface ModalSheetProps {
   label: string;
   onClose: () => void;
   busy?: boolean;
+  localeControl?: boolean;
   dismissOnBackdrop?: boolean;
   returnFocusSelector?: string;
 }
 
 /** Native top layer keeps nested sheets above navigation and makes the background inert. */
 export default function ModalSheet({
-  children, label, onClose, busy = false, dismissOnBackdrop = false, returnFocusSelector,
+  children, label, onClose, localeControl = true, busy = false, dismissOnBackdrop = false, returnFocusSelector,
 }: ModalSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -53,7 +54,7 @@ export default function ModalSheet({
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
         const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          'button:not(:disabled), summary, a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
         )).filter((element) => element.getClientRects().length > 0);
         const first = controls[0];
         const last = controls[controls.length - 1];
@@ -77,8 +78,8 @@ export default function ModalSheet({
         if (dismissOnBackdrop && !busy && event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal-locale-control"><LanguageSwitcher /></div>
       {children}
+      {localeControl && <div className="modal-locale-control"><LanguageSwitcher /></div>}
     </dialog>,
     document.body,
   );

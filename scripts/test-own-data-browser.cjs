@@ -82,7 +82,7 @@ let browser, app, fixture;
     await dialog.getByRole('button', { name: en ? 'Save' : 'Сохранить', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     await page.locator('.getting-started[data-step="item"]').waitFor();
-    await page.locator('.getting-started').getByRole('button', { name: en ? 'Add item' : 'Добавить элемент', exact: true }).click();
+    await page.locator('.getting-started').getByRole('button', { name: en ? 'Add item' : 'Добавить расходник', exact: true }).click();
     await dialog.getByPlaceholder(en ? 'For example: Engine oil' : 'Например: Масло двигателя').fill('Own fixture item');
     await dialog.getByPlaceholder(en ? 'For example: 10,000' : 'Например: 10 000').fill('10000');
     await dialog.locator('button[type="submit"]').click();
@@ -94,7 +94,7 @@ let browser, app, fixture;
     // A lower historical mileage is valid only before the 120,000 reading.
     await dialog.getByPlaceholder(en ? 'Enter odometer reading' : 'Введите пробег').fill('115000');
     await dialog.locator('[role=alert]').waitFor();
-    await dialog.locator('.toggle-button').nth(1).click();
+    await dialog.getByLabel(en ? 'Replacement date and time' : 'Когда заменили').waitFor();
     await dialog.locator('input[type=datetime-local]').fill('2025-12-01T12:00');
     await dialog.locator('[role=alert]').waitFor({ state: 'detached' });
     await dialog.getByRole('button', { name: en ? 'Save' : 'Сохранить', exact: true }).click();

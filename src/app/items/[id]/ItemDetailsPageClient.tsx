@@ -3,8 +3,8 @@
 import { useCopy } from '@/lib/i18n/client';
 
 import { useState, useRef } from 'react';
-import Link from 'next/link';
-import PendingLink from '@/app/components/PendingLink';
+import { compactStatus } from '@/lib/service/maintenanceDisplay';
+import { DAY_MS } from '@/lib/time/calendar';
 import { LocalDateTime } from '@/app/components/LocalDateTime';
 import type { ServiceItem, ServiceEvent } from '@/lib/db/types';
 import MarkReplacementButton from '@/app/components/MarkReplacementButton';
@@ -13,12 +13,15 @@ import AddServiceItemForm from '@/app/components/AddServiceItemForm';
 import { formatInterval, formatServiceTimeFromSignedDays as formatTime } from '@/lib/format/formatServiceTime';
 import { calcServiceStatus } from '@/lib/service/calcServiceStatus';
 import type { EstimatedOdometerResult } from '@/lib/service/estimatedOdometer';
-import { getAppNow } from '@/lib/appNow';
+
 
 interface ItemDetailsPageClientProps {
   item: ServiceItem;
   /** Actual (manually entered) odometer — used for recording real service events */
-  latestOdometer: any;
+  latestOdometer: import('@/lib/db/types').OdometerEntry | null;
+  now: string;
+  reliable: boolean;
+  stale: boolean;
   /** Estimated current odometer — used for forecasts and forecast UI */
   estimatedOdometer: EstimatedOdometerResult;
   history: ServiceEvent[];
@@ -28,7 +31,7 @@ interface ItemDetailsPageClientProps {
 }
 
 export default function ItemDetailsPageClient({
-  item,
+  item, now, reliable, stale,
   latestOdometer,
   estimatedOdometer,
   history,
@@ -36,7 +39,7 @@ export default function ItemDetailsPageClient({
   dailyKmRate = null,
   initialTab = 'history',
 }: ItemDetailsPageClientProps) {
-  const { RU, t, formatNumber, path, systemText } = useCopy();
+  const { RU, t, formatNumber, locale, intlLocale, systemText } = useCopy();
   const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
   const [activeTab, setTab] = useState(initialTab);
   const itemDetailsBodyRef = useRef<HTMLDivElement>(null);
@@ -48,7 +51,7 @@ export default function ItemDetailsPageClient({
     else url.searchParams.delete('tab');
     url.hash = '';
     window.history.replaceState(null, '', url);
-    itemDetailsBodyRef.current?.scrollTo(0, 0);
+    itemDetailsBodyRef.current?.scrollIntoView({ block: 'nearest' });
   }
   const handleRefresh = () => setEditingItem(null);
 
@@ -70,7 +73,7 @@ export default function ItemDetailsPageClient({
       estimatedKm: currentMileage, timeZone: estimatedOdometer.timeZone,
     lastEvent,
     dailyKmRate,
-    now: getAppNow(),
+    now: new Date(now),
   });
 
   const formatMetricValue = (value: number, unit: string) => {
@@ -84,46 +87,83 @@ export default function ItemDetailsPageClient({
     return prefix + formatNumber(value) + ' ' + systemText(unit);
   };
 
-  return (
-    <div className="item-details-page-route">
-      <div className="item-details-page">
-        <div className="item-details-page-shell">
-        <div className="item-details-page-scroll">
-        {/* Sticky Header */}
-        <div className="item-details-page-header">
-        <div className="item-details-page-header-row">
-          <Link href={path('/items')} aria-label={RU.nav.items} className="item-details-page-back">
-            <PendingLink />←
-          </Link>
-          <div className="item-details-page-title-wrapper">
-            <h1 className="item-details-page-title">{item.title}</h1>
-            {intervals.length > 0 && (
-              <div className="item-details-page-subtitle">{intervals.join(' • ')}</div>
-            )}
-          </div>
-        </div>
+  const byKm = statusResult.limitingFactor === 'km';
+  const days = statusResult.remainingDays;
+  const calendar = [statusResult.primary, statusResult.secondary].find(m => m?.kind === 'time');
+  const mixed = !!item.interval_km && !!(item.interval_days || item.interval_months);
+  const hasCalendar = !!(item.interval_days || item.interval_months);
+  const forecast = byKm && statusResult.status !== 'OVERDUE' && !statusResult.dueNow;
+  const canDate = days != null && days > 0 && (!byKm || reliable);
+  const headline = forecast && (stale || statusResult.projectedDue) ? t('Уточните пробег')
+    : forecast && days != null && days > 0 ? '≈ ' + compactStatus(formatTime(days, statusResult.today), locale)
+    : systemText(statusResult.why);
+  const approx = statusResult.approximateLimit ? '≈ ' : '';
+  const remaining = statusResult.measuredRemainingKm;
+  const date = (ms: number, monthOnly = false) => new Date(ms).toLocaleDateString(intlLocale, {
+    timeZone: 'UTC', year: 'numeric', month: monthOnly ? 'long' : 'short', day: monthOnly ? undefined : 'numeric',
+  });
 
-        {/* Tabs */}
+  return (
+    <div className="item-details-page">
+      <h1 className="item-details-page-title">{item.title}</h1>
+      <p className="sub">{intervals.join(' · ')}</p>
+      <section className="panel pad next-service" data-status={statusResult.status}>
+        <small>{t('Следующая замена')}</small>
+        <h2>{headline}</h2>
+        {canDate && <p>{date(statusResult.today! + days * DAY_MS, true)}</p>}
+        {mixed && statusResult.predictedDaysFromKm != null && calendar && reliable &&
+          <p>{calendar.remainingValue === statusResult.predictedDaysFromKm ? t('Сроки совпадают') :
+            byKm ? t('Раньше по пробегу') : t('Раньше по времени')}</p>}
+        {mixed && !reliable && !statusResult.dueNow && statusResult.status !== 'OVERDUE' &&
+          <p>{t('Уточните пробег')}</p>}
+      </section>
+      {lastEvent && <section className="panel facts">
+        {item.interval_km && !lastEvent.review && <div className="row data">
+          <small>{t('Порог замены')}</small><b>{approx}{formatNumber(lastEvent.mileage_km + item.interval_km)} {RU.common.km}</b>
+        </div>}
+        {hasCalendar && calendar?.dueValue != null && <div className="row data">
+          <small>{t('По календарю')}</small><b>{date(calendar.dueValue)}</b>
+        </div>}
+        <div className="row data"><small>{t('Последняя замена')}</small>
+          <b>{approx}{formatNumber(lastEvent.mileage_km)} {RU.common.km}</b>
+        </div>
+        {remaining != null && <div className="row data">
+          <small>{t('По одометру')}</small>
+          <b>{remaining < 0 ? systemText(statusResult.why) : remaining === 0 ? t('Пора менять') :
+            <>{approx}{t('Осталось')} {formatNumber(remaining)} {RU.common.km}</>}</b>
+        </div>}
+        {item.interval_km && remaining == null && <div className="row data"><small>{t('По одометру')}</small>
+          <b>{lastEvent.review ? t('Сверьте пробег замены') : t('Уточните пробег')}</b></div>}
+      </section>}
+        <div className="item-details-action-primary" onClick={(e) => e.stopPropagation()}>
+          <MarkReplacementButton
+            serviceItemId={item.id}
+            serviceItemTitle={item.title}
+            defaultMileage={latestOdometer?.mileage_km ?? null}
+            lastReadingAt={latestOdometer?.occurred_at ?? null}
+            disabled={!latestOdometer}
+            disabledHint={RU.items.noMileageHint}
+            onSuccess={() => setActiveTab('history')}
+          />
+        </div>
         <div className="details-tabs">
           <button
             type="button"
             className={`details-tab ${activeTab === 'history' ? 'active' : ''}`}
-            onClick={() => setActiveTab('history')}
+            aria-pressed={activeTab === 'history'} onClick={() => setActiveTab('history')}
           >
             {RU.items.details.tabHistory}
           </button>
           <button
             type="button"
             className={`details-tab ${activeTab === 'calc' ? 'active' : ''}`}
-            onClick={() => setActiveTab('calc')}
+            aria-pressed={activeTab === 'calc'} onClick={() => setActiveTab('calc')}
           >
             {RU.items.details.tabCalc}
           </button>
         </div>
-        </div>
 
-      {/* Scrollable Body */}
-      <main className="item-details-page-body" ref={itemDetailsBodyRef}>
+      <div className="item-details-page-body" ref={itemDetailsBodyRef}>
         {activeTab === 'history' ? (
           <div className="item-history">
             <h3 className="item-history-title">{RU.items.historyTitle}</h3>
@@ -143,7 +183,7 @@ export default function ItemDetailsPageClient({
                 <span className="k">{estimatedOdometer.isEstimated ? RU.home.estimatedMileage : RU.home.lastActualMileage}</span>
                 <span className="v">
                   {currentMileage !== null
-                    ? `${estimatedOdometer.isEstimated ? '~' : ''}${formatNumber(currentMileage)} ${RU.common.km}`
+                    ? `${estimatedOdometer.isEstimated ? '≈ ' : ''}${formatNumber(currentMileage)} ${RU.common.km}`
                     : RU.items.details.calcNoCurrentMileage}
                 </span>
               </div>
@@ -181,14 +221,14 @@ export default function ItemDetailsPageClient({
                 </div>
               </div>
             )}
-            {item.interval_days !== null && (
+            {hasCalendar && (
               <div className="calc-block">
                 <div className="calc-row" style={{ marginBottom: '8px', fontWeight: 600 }}>
                   <span>{RU.items.details.calcIntervals}</span>
                 </div>
                 <div className="calc-row">
                   <span className="k">{RU.items.details.calcByTime}</span>
-                  <span className="v">{systemText(formatInterval(item.interval_months ?? 0,item.interval_days))}</span>
+                  <span className="v">{systemText(formatInterval(item.interval_months ?? 0,item.interval_days ?? 0))}</span>
                 </div>
               </div>
             )}
@@ -220,7 +260,7 @@ export default function ItemDetailsPageClient({
                   </span>
                 </div>
                 {statusResult.dailyKmRateUsed !== null && statusResult.dailyKmRateUsed !== undefined && (
-                  <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
+                  <div className="calc-row" style={{ marginTop: '4px', fontSize: '0.875rem', color: 'var(--mut)' }}>
                     <span className="k">{RU.items.details.calcAvgDailyHint}</span>
                   </div>
                 )}
@@ -247,23 +287,23 @@ export default function ItemDetailsPageClient({
                   </div>
                   {statusResult.primary.kind === 'km' && (
                     <>
-                      <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
+                      <div className="calc-row" style={{ marginTop: '4px', fontSize: '0.875rem', color: 'var(--mut)' }}>
                         <span className="k">{t("Следующая замена")}</span>
                         <span className="v">{statusResult.approximateLimit && '≈ '}{formatNumber(statusResult.primary.dueValue)} {RU.common.km}</span>
                       </div>
-                      {statusResult.remainingDays !== null && statusResult.remainingDays > 0 && (
-                        <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
-                          <span className="k">{t("Прогноз дней")}</span>
+                      {statusResult.remainingDays !== null && statusResult.remainingDays > 0 && !stale && (
+                        <div className="calc-row" style={{ marginTop: '4px', fontSize: '0.875rem', color: 'var(--mut)' }}>
+                          <span className="k">{t('До замены')}</span>
                           <span className="v">≈ {systemText(formatTime(statusResult.remainingDays,statusResult.today))}</span>
                         </div>
                       )}
                     </>
                   )}
                   {statusResult.primary.kind === 'time' && item.measurement_mode === 'calendar' && (
-                    <div className="calc-row" style={{ marginTop: '4px', fontSize: '12px', color: 'rgba(0,0,0,0.55)' }}>
+                    <div className="calc-row" style={{ marginTop: '4px', fontSize: '0.875rem', color: 'var(--mut)' }}>
                       <span className="k">{t("Следующая замена")}</span>
                       <span className="v">
-                        {new Date(statusResult.primary.dueValue).toLocaleDateString(undefined,{timeZone:'UTC'})}
+                        {date(statusResult.primary.dueValue)}
                       </span>
                     </div>
                   )}
@@ -287,33 +327,11 @@ export default function ItemDetailsPageClient({
             )}
           </div>
         )}
-      </main>
-        </div>
-
-      {/* Footer */}
-      <div className="item-details-page-footer">
-        <button
-          type="button"
-          onClick={() => setEditingItem(item)}
-          className="btn btn-secondary"
-        >
-          {RU.items.settingsButton}
-        </button>
-        <div className="item-details-action-primary" onClick={(e) => e.stopPropagation()}>
-          <MarkReplacementButton
-            serviceItemId={item.id}
-            serviceItemTitle={item.title}
-            defaultMileage={latestOdometer?.mileage_km ?? null}
-            lastReadingAt={latestOdometer?.occurred_at ?? null}
-            disabled={!latestOdometer}
-            disabledHint={RU.items.noMileageHint}
-            onSuccess={() => setActiveTab('history')}
-          />
-        </div>
       </div>
-        </div>
-      </div>
-
+      {item.note && <p className="panel pad">{item.note}</p>}
+      <button type="button" onClick={() => setEditingItem(item)} className="btn-secondary item-settings">
+        {t('Настройки расходника')}
+      </button>
       {/* Edit form modal (opened from Settings button) */}
       {editingItem && (
             <AddServiceItemForm
@@ -321,7 +339,7 @@ export default function ItemDetailsPageClient({
               initialItem={editingItem}
               onClose={() => setEditingItem(null)}
               onSuccess={handleRefresh}
-              onReturnToDetails={(itemId) => {
+              onReturnToDetails={() => {
                 // Close edit form and refresh
                 setEditingItem(null);
                 handleRefresh();
