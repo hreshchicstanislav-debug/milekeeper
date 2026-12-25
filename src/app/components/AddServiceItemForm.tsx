@@ -31,7 +31,7 @@ export default function AddServiceItemForm({
   onSuccess,
   onReturnToDetails
 }: AddServiceItemFormProps = {}) {
-  const { formatMileageInput, RU, t, errorMessageText } = useCopy();
+  const { path, formatMileageInput, RU, t, errorMessageText } = useCopy();
   const [isOpen, setIsOpen] = useState(mode === 'edit');
   const [title, setTitle] = useState(initialItem?.title || '');
   const [measurementMode, setMeasurementMode] = useState<'km' | 'calendar' | 'both'>('km');
@@ -57,7 +57,6 @@ export default function AddServiceItemForm({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const router = useRouter();
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const hasRefreshedRef = useRef(false); // Guard to prevent multiple refreshes
   const formRef = useRef<HTMLFormElement>(null);
   const deleteConfirmRef = useRef<HTMLDivElement>(null);
 
@@ -65,8 +64,6 @@ export default function AddServiceItemForm({
     if (isOpen && titleInputRef.current) {
       titleInputRef.current.focus();
     }
-    // Reset refresh guard when form opens/closes or item changes
-    hasRefreshedRef.current = false;
   }, [isOpen, initialItem?.id, mode]);
 
   // Update form when initialItem changes (for edit mode)
@@ -200,22 +197,16 @@ export default function AddServiceItemForm({
   };
 
   const handleDelete = async () => {
-    if (!initialItem || mode !== 'edit') return;
+    if (!initialItem || mode !== 'edit' || saving.current) return;
+    saving.current = true;
 
     setIsSubmitting(true);
     setError(null);
 
     try {
       await deleteServiceItem(initialItem.id);
-      
-      // Refresh only once after successful deletion
-      if (!hasRefreshedRef.current) {
-        hasRefreshedRef.current = true;
-        await router.refresh();
-        if (onSuccess) onSuccess();
-      }
-      
-      // Close form AFTER refresh
+      onSuccess?.();
+      if (location.pathname.endsWith('/items/' + initialItem.id)) router.replace(path('/items'));
       setIsOpen(false);
       if (onClose) onClose();
       setShowDeleteConfirm(false);
@@ -223,6 +214,7 @@ export default function AddServiceItemForm({
       const errorMessage = err instanceof Error ? err.message : RU.items.errorDeleteFailed;
       setError(errorMessage);
     } finally {
+      saving.current = false;
       setIsSubmitting(false);
     }
   };

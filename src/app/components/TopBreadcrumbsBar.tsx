@@ -4,16 +4,15 @@ import { stripLocale } from '@/lib/i18n/routing';
 import { useCopy } from '@/lib/i18n/client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { createBrowserClient } from '@/lib/supabase/browserClient';
 import { getBrowserSession } from '@/lib/auth/browserSession';
 
 const HIDDEN_PATHS = new Set<string>(['/login', '/auth/callback']);
 
 export default function Account() {
-  const { t, path, errorMessageText } = useCopy();
+  const { t, errorMessageText } = useCopy();
   const pathname = stripLocale(usePathname());
-  const router = useRouter();
   const supabase = useMemo(() => createBrowserClient(), []);
   const [isAuthed, setIsAuthed] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -80,7 +79,7 @@ export default function Account() {
       const manager = getBrowserSession();
       if (await manager.logout()) {
         setConfirmOpen(false);
-        router.replace(path('/login'));
+        // AuthGate replaces the document after cookie clearance.
       } else {
         setLogoutError(manager.state.message ?? t("Не удалось завершить выход. Повторите попытку."));
       }

@@ -124,6 +124,9 @@ let browser, app, fixture;
       fixture.setScenario('ready'); await page.reload();
       await page.getByTestId('home-last-reading').waitFor(); expectedLoadError = false;
     }
+    if (process.env.MILEKEEPER_I18N_PRODUCTION === '1') {
+      await require('./fixtures/tab-navigation.cjs')(page, fixture, locale, requests);
+    }
     await context.close();
     console.log(`PASS ${locale}: 5 states × 4 viewports, demo round-trip, ready account, three load failures + recovery on reload`);
   }

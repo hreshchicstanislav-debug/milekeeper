@@ -44,6 +44,32 @@ function computeServiceItems(items: ServiceItem[]): ServiceItem[] {
   return items.map(i=>i.interval_extra_days == null ? i : {...i,interval_days:i.interval_extra_days});
 }
 
+// PostgREST applies the embedded limit per parent. The composite FK includes
+// user_id and both tables are still read with the authenticated RLS client.
+export async function listMaintenance() {
+  const { supabase, userId } = await getRlsClientAndUserId();
+  const items: ServiceItem[] = [];
+  const lastEvents: Record<string, ServiceEvent | null> = {};
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from('service_items')
+      .select('*,service_events(*)')
+      .eq('user_id', userId).eq('is_active', true)
+      .order('title').order('id')
+      .order('occurred_at', { referencedTable: 'service_events', ascending: false })
+      .order('mileage_km', { referencedTable: 'service_events', ascending: false })
+      .order('id', { referencedTable: 'service_events', ascending: false })
+      .limit(1, { referencedTable: 'service_events' })
+      .range(offset, offset + 499)
+      .returns<(ServiceItem & { service_events: ServiceEvent[] })[]>();
+    if (error) throw new Error('Failed to load maintenance');
+    for (const { service_events, ...item } of data) {
+      items.push(item);
+      lastEvents[item.id] = service_events[0] ?? null;
+    }
+    if (data.length < 500) return { items: computeServiceItems(items), lastEvents };
+  }
+}
+
 export async function listServiceItems(): Promise<ServiceItem[]> {
   // Fetch is dynamic (RLS cookies) -> must NOT be inside unstable_cache()
   const { items } = await fetchServiceItemsForCurrentUser();
@@ -459,48 +485,6 @@ export async function getLastServiceEventByItem(
 ): Promise<ServiceEvent | null> {
   const events = await listServiceEventsByItem(serviceItemId, 1);
   return events.length > 0 ? events[0] : null;
-}
-
-/**
- * Get the last service event for multiple service items under RLS
- * @param itemIds Array of service item IDs
- * @returns Map of service_item_id to last service event (or null if none exists)
- */
-async function _listLastServiceEventsForItems(
-  itemIds: string[]
-): Promise<Record<string, ServiceEvent | null>> {
-  if (itemIds.length === 0) {
-    return {};
-  }
-
-  const { supabase, userId } = await getRlsClientAndUserId();
-
-  // Page past the REST cap, retaining only the newest event for each item.
-  const latest: Record<string, ServiceEvent | null> = Object.fromEntries(itemIds.map(id => [id, null]));
-  for (let i = 0; i < itemIds.length; i += 100) {
-    const ids = itemIds.slice(i, i + 100);
-    for (let offset = 0; ; offset += 500) {
-      const { data, error } = await supabase.from('service_events').select('*')
-        .eq('user_id', userId).in('service_item_id', ids)
-        .order('occurred_at', { ascending: false }).order('mileage_km', { ascending: false })
-        .order('id', { ascending: false }).range(offset, offset + 499);
-      if (error) throw new Error('Failed to list service events');
-      for (const event of data) latest[event.service_item_id] ??= event;
-      if (data.length < 500 || ids.every(id => latest[id])) break;
-    }
-  }
-  return latest;
-}
-
-export async function listLastServiceEventsForItems(
-  itemIds: string[]
-): Promise<Record<string, ServiceEvent | null>> {
-  if (itemIds.length === 0) {
-    return {};
-  }
-
-  // Fetch is dynamic (RLS cookies) -> must NOT be inside unstable_cache()
-  return await _listLastServiceEventsForItems(itemIds);
 }
 
 // The database repeats this check under the owner lock, including direct RPC calls.

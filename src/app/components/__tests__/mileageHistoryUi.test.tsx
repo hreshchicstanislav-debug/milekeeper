@@ -8,8 +8,9 @@ vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname, useRouter
 type WithChildren = { children?: React.ReactNode };
 vi.mock('next/link', () => ({ default: ({ children, href }: WithChildren & { href: string }) => <a href={href}>{children}</a> }));
 vi.mock('@/lib/i18n/server', async () => ({ getCopy: async () => (await import('@/lib/i18n/copy')).createCopy(mocks.pathname.startsWith('/en') ? 'en' : 'ru') }));
+vi.mock('@/lib/supabase/rlsServerClient', () => ({ requireCurrentUserId: async () => 'test' }));
 vi.mock('@/lib/actions/odometerActions', () => ({ getMaxMileageEntry: mocks.max, listOdometerEntries: mocks.entries }));
-vi.mock('@/lib/actions/serviceActions', () => ({ listServiceItems: mocks.items, listLastServiceEventsForItems: mocks.events, addServiceEvent: vi.fn() }));
+vi.mock('@/lib/actions/serviceActions', () => ({ listMaintenance: async () => ({ items: await mocks.items(), lastEvents: await mocks.events() }), addServiceEvent: vi.fn() }));
 vi.mock('../AddMileageForm', () => ({ default: ({ lastMileageKm, latestReadingAt }: { lastMileageKm: number | null; latestReadingAt: string | null }) => <button data-last={String(lastMileageKm)} data-latest-at={String(latestReadingAt)}>mileage form</button> }));
 vi.mock('../HomeContentClient', () => ({ default: ({ children }: WithChildren) => <div>{children}</div> }));
 vi.mock('../HomeSoonMaintenanceBlock', () => ({ default: () => null }));

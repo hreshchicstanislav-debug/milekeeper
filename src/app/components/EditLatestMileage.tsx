@@ -5,7 +5,6 @@ import { useCopy } from '@/lib/i18n/client';
 import ModalSheet from './ModalSheet';
 
 import { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { updateLatestOdometerEntry } from '@/lib/actions/odometerActions';
 import { parseMileageInput, trimWhitespace } from '@/lib/utils/numberFormat';
 import { toDateTimeLocalValue, fromDateTimeLocalValue } from '@/lib/time/datetimeLocal';
@@ -35,7 +34,7 @@ export default function EditLatestMileage({
   const [note, setNote] = useState(latestEntry.note || '');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const router = useRouter();
+  const saving = useRef(false);
   const mileageInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -55,6 +54,7 @@ export default function EditLatestMileage({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.current) return;
     setError(null);
     setIsSubmitting(true);
 
@@ -66,16 +66,17 @@ export default function EditLatestMileage({
     }
 
     try {
+      saving.current = true;
       await updateLatestOdometerEntry({
+        expected: latestEntry,
         mileageKm: mileage,
         occurredAt: fromDateTimeLocalValue(occurredAt),
         note: note ? trimWhitespace(note) : null,
       });
 
-      // Success: close and refresh
+      // Root layout revalidation comes back in the action response.
       setIsSubmitting(false);
       onClose();
-      router.refresh();
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : RU.history.edit.errorFailedToSave;
       // Map known errors to RU strings
@@ -88,10 +89,13 @@ export default function EditLatestMileage({
         setError(errorMessage);
       }
       setIsSubmitting(false);
+    } finally {
+      saving.current = false;
     }
   };
 
   const handleCancel = () => {
+    if (saving.current) return;
     setError(null);
     onClose();
   };

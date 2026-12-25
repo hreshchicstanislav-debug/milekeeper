@@ -10,15 +10,15 @@ exports.createFixture = function createFixture(options = {}) {
     let items = [{ id, user_id: uid, title: 'Моё масло двигателя', interval_km: 10000, interval_days: null, notify_before_days: 30, notify_before_km: null, measurement_mode: 'km', note: 'Моя заметка — не переводить', is_active: true, created_at: '2026-01-01T00:00:00Z' }, { id: '00000000-0000-4000-8000-000000000011', user_id: uid, title: 'Brake fluid', interval_km: null, interval_days: 365, notify_before_days: 30, notify_before_km: null, measurement_mode: 'calendar', note: null, is_active: true, created_at: '2026-01-01T00:00:00Z' }];
     let odometer = Array.from({ length: 10 }, (_, i) => ({ id: `reading-${i}`, user_id: uid, mileage_km: 120000 - i * 500, occurred_at: new Date(Date.now() - i * 7 * 86400000).toISOString(), note: i === 0 ? 'Личная запись' : null, created_at: new Date(Date.now() - i * 7 * 86400000).toISOString() }));
     let events = [{ id: 'event-1', user_id: uid, service_item_id: id, mileage_km: 112000, occurred_at: '2026-07-01T09:00:00Z', created_at: '2026-07-01T09:00:00Z', note: 'Пользовательский комментарий' }];
-    const original = { items, odometer, events };
+    const original = { items: [...items], odometer: [...odometer], events: [...events] };
     let authScenario = 'ok', generation = 0;
     let failedTable = null;
     function setScenario(name) {
         failedTable = name.startsWith('error-') ? name.slice(6) : null;
-        odometer = name === 'empty' ? [] : name === 'ready' || name.startsWith('error-') ? original.odometer : original.odometer.slice(0, 1);
+        odometer = name === 'empty' ? [] : name === 'ready' || name.startsWith('error-') ? [...original.odometer] : original.odometer.slice(0, 1);
         items = ['empty', 'odometer'].includes(name) ? [] : name === 'calendar' ? [original.items[1]] : original.items.slice(0, 1);
         events = ['empty', 'odometer', 'item'].includes(name) ? [] : name === 'calendar'
-            ? [{ ...original.events[0], service_item_id: original.items[1].id }] : original.events;
+            ? [{ ...original.events[0], service_item_id: original.items[1].id }] : [...original.events];
     }
     const server = http.createServer((req, res) => {
         res.setHeader('Access-Control-Allow-Origin', 'http://localhost:3101');
@@ -57,7 +57,8 @@ exports.createFixture = function createFixture(options = {}) {
         }
         else if (url.pathname.startsWith('/rest/v1/')) {
             const table = url.pathname.split('/').pop();
-            if (table === failedTable) {
+            const embedded = table === 'service_items' && url.searchParams.get('select')?.includes('service_events(');
+            if (table === failedTable || (embedded && failedTable === 'service_events')) {
                 res.writeHead(500); res.end(JSON.stringify({ message: 'Injected local load failure', code: 'FIXTURE' })); return;
             }
             const rows = table === 'odometer_entries' ? odometer : table === 'service_items' ? items : table === 'service_events' ? events : [];
@@ -77,7 +78,9 @@ exports.createFixture = function createFixture(options = {}) {
                 res.end(JSON.stringify({ message: 'Fixture is read-only' }));
                 return;
             }
-            data = rows;
+            data = embedded ? rows.map(item => ({
+                ...item, service_events: events.filter(e => e.service_item_id === item.id).slice(0, 1),
+            })) : rows;
             if (url.searchParams.get('id')?.startsWith('eq.'))
                 data = data.filter(r => r.id === url.searchParams.get('id').slice(3));
             if (url.searchParams.get('service_item_id')?.startsWith('eq.'))

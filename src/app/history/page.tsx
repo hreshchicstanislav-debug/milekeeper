@@ -1,3 +1,6 @@
+import { getServerNow } from '@/lib/time/serverNow';
+import { PrivateSnapshot } from '@/app/components/PrivateSnapshot';
+import { requireCurrentUserId } from '@/lib/supabase/rlsServerClient';
 import AddMileageForm from '../components/AddMileageForm';
 import { getCopy } from '@/lib/i18n/server';
 import { listOdometerEntries } from '@/lib/actions/odometerActions';
@@ -29,6 +32,9 @@ function pickLatestEntry<T extends { occurred_at: string; mileage_km: number }>(
   });
 }
 
+// Reuse visited RSC segments in this tab only. Writes invalidate the root layout.
+export const unstable_dynamicStaleTime = 60;
+
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ limit?: string }> }) {
   const { limit } = await searchParams;
   const visible = limit && /^\d+$/.test(limit) ? Math.max(50, Number(limit)) : 50;
@@ -41,6 +47,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <PrivateSnapshot userId={await requireCurrentUserId()} revision={+(await getServerNow())} />
       <div className="page-content">
         <h2>{t('Показания одометра')}</h2>
         {entries.length === 0 ? (

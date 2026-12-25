@@ -38,7 +38,7 @@ export function clientTree() {
 `;
 // Only unrelated private chrome and routing are mocked. AppShell is real.
 const mocks = {
-  'next/navigation': `export const usePathname = () => globalThis.location?.pathname || '/demo';`,
+  'next/navigation': `export const useRouter = () => ({}); export const usePathname = () => globalThis.location?.pathname || '/demo';`,
   './AuthGate': 'export default function AuthGate() { return null; }',
   './ScrollLockRouteGuard': 'export default function Guard() { return null; }',
   './BottomNav': 'export default function Nav() { return null; }',
